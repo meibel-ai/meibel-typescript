@@ -25,6 +25,8 @@ export class DownloadsResource {
     const response = await this.http.request<models.DownloadJobResponse>(`/datasources/${datasourceId}/downloads`, {
       method: "POST",
       body,
+      bodyShape: "DownloadJobRequest",
+      responseShape: "DownloadJobResponse",
     });
 
     return response;
@@ -60,6 +62,7 @@ export class DownloadsResource {
   async downloadFile(jobId: string, datasourceId: string): Promise<string> {
     const response = await this.http.request<string>(`/datasources/${datasourceId}/downloads/${jobId}/file`, {
       method: "GET",
+      responseShape: 0,
     });
 
     return response;
@@ -79,6 +82,8 @@ export class DownloadsResource {
     const response = await this.http.request<string>(`/datasources/${datasourceId}/downloads/process`, {
       method: "POST",
       body,
+      bodyShape: "DownloadJobRequest",
+      responseShape: 0,
     });
 
     return response;

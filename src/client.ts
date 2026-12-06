@@ -6,7 +6,9 @@
 
 import { HttpClient, type HttpClientOptions } from './http.js';
 import { AgentsResource } from './resources/agents.js';
+import { DeploymentsResource } from './resources/deployments.js';
 import { AgentsSessionsResource } from './resources/agents-sessions.js';
+import { VersionsResource } from './resources/versions.js';
 import { ArtifactSchemasResource } from './resources/artifact-schemas.js';
 import { BatchesResource } from './resources/batches.js';
 import { ExecutionsResource } from './resources/executions.js';
@@ -57,7 +59,7 @@ export class MeibelClient {
       ...options,
       baseUrl,
       headers,
-      _sdkUserAgent: "meibel-typescript/2.0.7",
+      _sdkUserAgent: "meibel-typescript/2.1.0",
     });
 
     this.agents = new AgentsResource(this.http);

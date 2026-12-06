@@ -13,9 +13,39 @@ export interface UploadFile {
   content: ReadableStream<Uint8Array> | Blob | File | ArrayBufferView;
 }
 
+function encodeFormScalar(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+    return String(value);
+  }
+  if (value instanceof Date) return value.toISOString();
+  return JSON.stringify(value);
+}
+
+/**
+ * Flatten form fields into [name, value] parts. Arrays become one part per item
+ * under the same name (how FastAPI's `List[str] = Form(...)` reads them);
+ * null/undefined are omitted; objects are sent as JSON.
+ */
+export function encodeFormFields(formFields?: Record<string, unknown>): Array<[string, string]> {
+  const parts: Array<[string, string]> = [];
+  if (!formFields) return parts;
+  for (const [key, value] of Object.entries(formFields)) {
+    if (value === null || value === undefined) continue;
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (item !== null && item !== undefined) parts.push([key, encodeFormScalar(item)]);
+      }
+    } else {
+      parts.push([key, encodeFormScalar(value)]);
+    }
+  }
+  return parts;
+}
+
 export function createMultipartStream(
   files: UploadFile[],
-  formFields?: Record<string, string>,
+  formFields?: Record<string, unknown>,
   boundary?: string,
 ): { body: ReadableStream<Uint8Array>; contentType: string } {
   const b =
@@ -27,14 +57,12 @@ export function createMultipartStream(
     async start(controller) {
       try {
         // Form fields first
-        if (formFields) {
-          for (const [key, value] of Object.entries(formFields)) {
-            controller.enqueue(
-              encoder.encode(
-                `--${b}\r\nContent-Disposition: form-data; name="${key}"\r\n\r\n${value}\r\n`,
-              ),
-            );
-          }
+        for (const [key, value] of encodeFormFields(formFields)) {
+          controller.enqueue(
+            encoder.encode(
+              `--${b}\r\nContent-Disposition: form-data; name="${key}"\r\n\r\n${value}\r\n`,
+            ),
+          );
         }
 
         // File parts
