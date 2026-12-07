@@ -1510,9 +1510,9 @@ export const AgentVersionListResponseSchema = z.object({
  */
 export const ConfigResponseSchema = z.object({
   /** Config id — pass as `config_id` when creating a datasource */
-  id: z.string().uuid(),
+  id: z.string(),
   /** Integration this config belongs to */
-  integrationId: z.string().uuid(),
+  integrationId: z.string(),
   /** Label for this settings bundle */
   name: z.string(),
   /** What this config is for */
@@ -2096,9 +2096,9 @@ export const WebCrawlConnectorSchema = z.object({
  */
 export const IntegrationResponseSchema = z.object({
   /** Integration id — pass as `integration_id` when creating a datasource */
-  id: z.string().uuid(),
+  id: z.string(),
   /** Connector type id */
-  typeId: z.string().uuid(),
+  typeId: z.string(),
   /** Label for this integration */
   name: z.string(),
   /** What this integration is used for */
@@ -2112,7 +2112,7 @@ export const IntegrationResponseSchema = z.object({
   /** Connection state, e.g. active, needs_reconnect, pending_authorization. Reconnect in the Meibel app before creating a datasource on one that needs it */
   syncStatus: z.union([z.string(), z.null()]).optional(),
   /** Id of the integration's default config, created with the integration. Used when a datasource is created without a `config_id` */
-  configId: z.union([z.string().uuid(), z.null()]).optional(),
+  configId: z.union([z.string(), z.null()]).optional(),
   /** This integration's configs, limited to those visible to the request's project. Pick one for `config_id` when creating a datasource */
   configs: z.array(ConfigResponseSchema).optional(),
   createdAt: z.union([z.coerce.date(), z.null()]).optional(),
