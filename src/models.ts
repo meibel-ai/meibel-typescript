@@ -162,6 +162,16 @@ export const AgentVersionSummarySchema = z.object({
 });
 
 /**
+ * A stream a config allows, and which of its columns are allowed.
+ */
+export const AllowedStreamSchema = z.object({
+  /** Stream name */
+  name: z.string(),
+  /** Allowed columns — '*' for all, or a list of column names */
+  columns: z.union([z.array(z.string()), z.string()]).optional(),
+});
+
+/**
  * A generated artifact/file from the chat agent.
  */
 export const ArtifactSchema = z.object({
@@ -413,20 +423,6 @@ export const DataElementSearchRequestSchema = z.object({
 });
 
 /**
- * Connect to a relational database.
- */
-export const DatabaseConnectorSchema = z.object({
-  /** Database host address */
-  host: z.string(),
-  /** Database port */
-  port: z.number().int(),
-  /** Database name */
-  database: z.string(),
-  /** Schema name (defaults to public) */
-  schemaName: z.union([z.string(), z.null()]).optional(),
-});
-
-/**
  * Public run metrics. Mirrors heron's RunMetrics minus internal cost fields (`cost_*_usd`),
 which are dropped: Pydantic ignores unknown keys, so any cost field heron sends is discarded.
  */
@@ -660,6 +656,28 @@ export const IngestRunSummarySchema = z.object({
  * Lifecycle state of an ingest run.
  */
 export const IngestStatusSchema = z.enum(["not_started", "running", "completed", "failed", "canceled", "terminated", "timed_out", "unknown"]);
+
+/**
+ * Connect using an existing integration's saved credentials. Integrations are created in the Meibel app.
+ */
+export const IntegrationConnectorSchema = z.object({
+  /** Id of the integration to use, from GET /integrations */
+  integrationId: z.string(),
+  /** Saved config to use as the base — omit to use the integration's default config */
+  configId: z.union([z.string(), z.null()]).optional(),
+  /** Partial override merged on top of the saved config */
+  config: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
+});
+
+/**
+ * Public-facing summary of an integration-backed connector. Credentials are never included.
+ */
+export const IntegrationConnectorSummarySchema = z.object({
+  /** Display name of the connector type this integration uses */
+  connectorName: z.string(),
+  /** Non-credential config in effect for this datasource */
+  config: z.record(z.string(), z.unknown()).optional(),
+});
 
 /**
  * What kind of problem the issue is, for filtering.
@@ -1488,6 +1506,30 @@ export const AgentVersionListResponseSchema = z.object({
 });
 
 /**
+ * A named, reusable settings bundle under an integration.
+ */
+export const ConfigResponseSchema = z.object({
+  /** Config id — pass as `config_id` when creating a datasource */
+  id: z.string().uuid(),
+  /** Integration this config belongs to */
+  integrationId: z.string().uuid(),
+  /** Label for this settings bundle */
+  name: z.string(),
+  /** What this config is for */
+  description: z.union([z.string(), z.null()]).optional(),
+  /** Non-secret settings */
+  config: z.record(z.string(), z.unknown()).optional(),
+  /** Streams allowed for datasources built on this config — null means unrestricted */
+  streams: z.union([z.array(AllowedStreamSchema), z.null()]).optional(),
+  /** Whether this is the integration's default config */
+  isDefault: z.boolean().optional(),
+  /** Projects granted access to this config — empty means org-wide */
+  projects: z.array(z.string()).optional(),
+  createdAt: z.union([z.coerce.date(), z.null()]).optional(),
+  updatedAt: z.union([z.coerce.date(), z.null()]).optional(),
+});
+
+/**
  * Request model for creating a new agent artifact.
  */
 export const CreateAgentArtifactRequestSchema = z.object({
@@ -1692,6 +1734,21 @@ export const IngestStatusResponseSchema = z.object({
   summary: z.union([IngestRunSummarySchema, z.null()]).optional(),
   /** True when more ingest work is waiting to run after this one, such as an upload that arrived while it ran */
   queued: z.union([z.boolean(), z.null()]).optional(),
+});
+
+/**
+ * Datasource connection configuration. Omit it entirely for a file-upload datasource.
+
+'integration' is the one type for every integration-backed source (databases, SaaS apps, web crawls and so on).
+Which connector it uses comes from the integration itself, so the set of sources is not fixed here.
+'cloud_storage' is the older direct bucket connection and takes no credentials.
+ */
+export const ConnectorConfigSchema = z.object({
+  /** Connector type — 'integration' → set `integration` (the integration decides the source); 'cloud_storage' → set `cloud_storage` */
+  type: z.enum(["cloud_storage", "integration"]),
+  /** Direct bucket connection without credentials — prefer an integration for private buckets */
+  cloudStorage: z.union([CloudStorageConnectorSchema, z.null()]).optional(),
+  integration: z.union([IntegrationConnectorSchema, z.null()]).optional(),
 });
 
 /**
@@ -2034,6 +2091,34 @@ export const WebCrawlConnectorSchema = z.object({
   domains: z.union([z.array(WebDomainSchema), z.null()]).optional(),
 });
 
+/**
+ * An integration. Never includes credentials.
+ */
+export const IntegrationResponseSchema = z.object({
+  /** Integration id — pass as `integration_id` when creating a datasource */
+  id: z.string().uuid(),
+  /** Connector type id */
+  typeId: z.string().uuid(),
+  /** Label for this integration */
+  name: z.string(),
+  /** What this integration is used for */
+  description: z.union([z.string(), z.null()]).optional(),
+  /** Display name of the connector this integration uses. Null if its connector type is unavailable */
+  connectorName: z.union([z.string(), z.null()]).optional(),
+  /** Category of the connector (Database, API, File Storage, Web, Destination, MCP). Null if its connector type is unavailable */
+  group: z.union([z.string(), z.null()]).optional(),
+  /** Whether a datasource can be created on this integration. False for MCP and destination connectors */
+  canBackDatasource: z.boolean(),
+  /** Connection state, e.g. active, needs_reconnect, pending_authorization. Reconnect in the Meibel app before creating a datasource on one that needs it */
+  syncStatus: z.union([z.string(), z.null()]).optional(),
+  /** Id of the integration's default config, created with the integration. Used when a datasource is created without a `config_id` */
+  configId: z.union([z.string().uuid(), z.null()]).optional(),
+  /** This integration's configs, limited to those visible to the request's project. Pick one for `config_id` when creating a datasource */
+  configs: z.array(ConfigResponseSchema).optional(),
+  createdAt: z.union([z.coerce.date(), z.null()]).optional(),
+  updatedAt: z.union([z.coerce.date(), z.null()]).optional(),
+});
+
 export const TableSchema = z.object({
   cells: z.array(TableCellSchema),
   rows: z.number().int(),
@@ -2124,6 +2209,22 @@ export const LegacyBatchSpecJsonSchema = z.object({
 });
 
 /**
+ * Body for creating a new datasource.
+ */
+export const CreateDatasourceRequestSchema = z.object({
+  /** Human-readable datasource name */
+  name: z.string(),
+  /** What this datasource contains */
+  description: z.string().optional(),
+  /** Connection configuration — omit for file-upload datasources */
+  connector: z.union([ConnectorConfigSchema, z.null()]).optional(),
+  /** Optional metadata extraction config to apply after creation */
+  metadataConfig: z.union([MetadataConfigRequestSchema, z.null()]).optional(),
+  /** Parse priority for this datasource's ingests. Defaults to 'standard' */
+  parsePriority: z.union([ParsePrioritySchema, z.null()]).optional(),
+});
+
+/**
  * Move documents into a datasource.
 
 The documents are referenced by the job IDs returned when they were parsed
@@ -2173,6 +2274,24 @@ export const ChatResponseSchema = z.object({
   followUpQuestions: z.union([z.array(z.string()), z.null()]).optional(),
   callToActions: z.union([z.array(CallToActionSchema), z.null()]).optional(),
   artifacts: z.union([z.array(ArtifactSchema), z.null()]).optional(),
+});
+
+/**
+ * Body for updating a datasource. Omit a field to leave it unchanged.
+ */
+export const UpdateDatasourceRequestSchema = z.object({
+  /** Updated datasource name */
+  name: z.union([z.string(), z.null()]).optional(),
+  /** Updated description */
+  description: z.union([z.string(), z.null()]).optional(),
+  /** Updated connection configuration */
+  connector: z.union([ConnectorConfigSchema, z.null()]).optional(),
+  /** Metadata extraction config — if changed, re-extraction triggers automatically */
+  metadataConfig: z.union([MetadataConfigRequestSchema, z.null()]).optional(),
+  /** Table and column descriptions to update (structured datasources only) */
+  tables: z.union([z.array(TableDescriptionUpdateSchema), z.null()]).optional(),
+  /** Parse priority for this datasource's ingests — 'low' or 'standard' */
+  parsePriority: z.union([ParsePrioritySchema, z.null()]).optional(),
 });
 
 /**
@@ -2260,26 +2379,23 @@ export const ParseTableSchema = z.object({
 });
 
 /**
- * Datasource connection configuration. Exactly one connector type must be set.
- */
-export const ConnectorConfigSchema = z.object({
-  /** Connector type — set the matching config object: 'database' → database, 'cloud_storage' → cloud_storage, 'web_crawl' → web_crawl */
-  type: z.enum(["database", "cloud_storage", "web_crawl"]),
-  database: z.union([DatabaseConnectorSchema, z.null()]).optional(),
-  cloudStorage: z.union([CloudStorageConnectorSchema, z.null()]).optional(),
-  webCrawl: z.union([WebCrawlConnectorSchema, z.null()]).optional(),
-});
-
-/**
  * Public-facing connector summary returned on datasource reads. Strips infra details that
 customers configured on create and don't need echoed back (bucket names, IAM ARNs, regions,
 database hosts, etc.).
  */
 export const ConnectorSummarySchema = z.object({
   /** Connector type */
-  type: z.enum(["database", "cloud_storage", "web_crawl"]),
+  type: z.enum(["database", "cloud_storage", "web_crawl", "integration", "file_upload"]),
   cloudStorage: z.union([CloudStorageConnectorSummarySchema, z.null()]).optional(),
   webCrawl: z.union([WebCrawlConnectorSchema, z.null()]).optional(),
+  integration: z.union([IntegrationConnectorSummarySchema, z.null()]).optional(),
+});
+
+/**
+ * Every integration belonging to the calling customer.
+ */
+export const IntegrationListResponseSchema = z.object({
+  integrations: z.array(IntegrationResponseSchema),
 });
 
 /**
@@ -2820,40 +2936,6 @@ export const ParseAxisCalibrationSchema = z.object({
 });
 
 /**
- * Body for creating a new datasource.
- */
-export const CreateDatasourceRequestSchema = z.object({
-  /** Human-readable datasource name */
-  name: z.string(),
-  /** What this datasource contains */
-  description: z.string().optional(),
-  /** Connection configuration — omit for file-upload datasources */
-  connector: z.union([ConnectorConfigSchema, z.null()]).optional(),
-  /** Optional metadata extraction config to apply after creation */
-  metadataConfig: z.union([MetadataConfigRequestSchema, z.null()]).optional(),
-  /** Parse priority for this datasource's ingests. Defaults to 'standard' */
-  parsePriority: z.union([ParsePrioritySchema, z.null()]).optional(),
-});
-
-/**
- * Body for updating a datasource. Omit a field to leave it unchanged.
- */
-export const UpdateDatasourceRequestSchema = z.object({
-  /** Updated datasource name */
-  name: z.union([z.string(), z.null()]).optional(),
-  /** Updated description */
-  description: z.union([z.string(), z.null()]).optional(),
-  /** Updated connection configuration */
-  connector: z.union([ConnectorConfigSchema, z.null()]).optional(),
-  /** Metadata extraction config — if changed, re-extraction triggers automatically */
-  metadataConfig: z.union([MetadataConfigRequestSchema, z.null()]).optional(),
-  /** Table and column descriptions to update (structured datasources only) */
-  tables: z.union([z.array(TableDescriptionUpdateSchema), z.null()]).optional(),
-  /** Parse priority for this datasource's ingests — 'low' or 'standard' */
-  parsePriority: z.union([ParsePrioritySchema, z.null()]).optional(),
-});
-
-/**
  * A datasource with its latest sync/ingest state and (optionally) table details.
  */
 export const DatasourceResponseSchema = z.object({
@@ -3074,6 +3156,7 @@ export type AgentToolDefinition = z.infer<typeof AgentToolDefinitionSchema>;
 export type AgentVersion = z.infer<typeof AgentVersionSchema>;
 export type AgentVersionChange = z.infer<typeof AgentVersionChangeSchema>;
 export type AgentVersionSummary = z.infer<typeof AgentVersionSummarySchema>;
+export type AllowedStream = z.infer<typeof AllowedStreamSchema>;
 export type Artifact = z.infer<typeof ArtifactSchema>;
 export type ArtifactEntry = z.infer<typeof ArtifactEntrySchema>;
 export type ArtifactSchemaResponse = z.infer<typeof ArtifactSchemaResponseSchema>;
@@ -3095,7 +3178,6 @@ export type CreateBatchDefinitionResponse = z.infer<typeof CreateBatchDefinition
 export type CreateSessionResponse = z.infer<typeof CreateSessionResponseSchema>;
 export type DataElementResponse = z.infer<typeof DataElementResponseSchema>;
 export type DataElementSearchRequest = z.infer<typeof DataElementSearchRequestSchema>;
-export type DatabaseConnector = z.infer<typeof DatabaseConnectorSchema>;
 export type DeepTransformMetrics = z.infer<typeof DeepTransformMetricsSchema>;
 export type DocumentChild = z.infer<typeof DocumentChildSchema>;
 export type DocumentStatus = z.infer<typeof DocumentStatusSchema>;
@@ -3115,6 +3197,8 @@ export type IngestRunFailure = z.infer<typeof IngestRunFailureSchema>;
 export type IngestRunFile = z.infer<typeof IngestRunFileSchema>;
 export type IngestRunSummary = z.infer<typeof IngestRunSummarySchema>;
 export type IngestStatus = z.infer<typeof IngestStatusSchema>;
+export type IntegrationConnector = z.infer<typeof IntegrationConnectorSchema>;
+export type IntegrationConnectorSummary = z.infer<typeof IntegrationConnectorSummarySchema>;
 export type IssueCategory = z.infer<typeof IssueCategorySchema>;
 export type IssueCount = z.infer<typeof IssueCountSchema>;
 export type IssueScope = z.infer<typeof IssueScopeSchema>;
@@ -3198,6 +3282,7 @@ export type ScoringJobResponse = z.infer<typeof ScoringJobResponseSchema>;
 export type AgentListResponse = z.infer<typeof AgentListResponseSchema>;
 export type AgentVersionHistoryResponse = z.infer<typeof AgentVersionHistoryResponseSchema>;
 export type AgentVersionListResponse = z.infer<typeof AgentVersionListResponseSchema>;
+export type ConfigResponse = z.infer<typeof ConfigResponseSchema>;
 export type CreateAgentArtifactRequest = z.infer<typeof CreateAgentArtifactRequestSchema>;
 export type UpdateAgentArtifactRequest = z.infer<typeof UpdateAgentArtifactRequestSchema>;
 export type TableCell = z.infer<typeof TableCellSchema>;
@@ -3212,6 +3297,7 @@ export type IngestCountsResponse = z.infer<typeof IngestCountsResponseSchema>;
 export type IngestRunListResponse = z.infer<typeof IngestRunListResponseSchema>;
 export type IngestRunFilesResponse = z.infer<typeof IngestRunFilesResponseSchema>;
 export type IngestStatusResponse = z.infer<typeof IngestStatusResponseSchema>;
+export type ConnectorConfig = z.infer<typeof ConnectorConfigSchema>;
 export type IssueCounts = z.infer<typeof IssueCountsSchema>;
 export type BatchItemIssue = z.infer<typeof BatchItemIssueSchema>;
 export type LegacyBatchInputConfig = z.infer<typeof LegacyBatchInputConfigSchema>;
@@ -3239,6 +3325,7 @@ export type ParseTranscriptLine = z.infer<typeof ParseTranscriptLineSchema>;
 export type FileUploadSyncResponse = z.infer<typeof FileUploadSyncResponseSchema>;
 export type ListContentResponse = z.infer<typeof ListContentResponseSchema>;
 export type WebCrawlConnector = z.infer<typeof WebCrawlConnectorSchema>;
+export type IntegrationResponse = z.infer<typeof IntegrationResponseSchema>;
 export type Table = z.infer<typeof TableSchema>;
 export type RunOutput = z.infer<typeof RunOutputSchema>;
 export type SessionOutput = z.infer<typeof SessionOutputSchema>;
@@ -3246,18 +3333,20 @@ export type DeepTransformJobList = z.infer<typeof DeepTransformJobListSchema>;
 export type ArtifactSchemaListResponse = z.infer<typeof ArtifactSchemaListResponseSchema>;
 export type BatchItemResult = z.infer<typeof BatchItemResultSchema>;
 export type LegacyBatchSpecJson = z.infer<typeof LegacyBatchSpecJsonSchema>;
+export type CreateDatasourceRequest = z.infer<typeof CreateDatasourceRequestSchema>;
 export type MoveDocumentsRequest = z.infer<typeof MoveDocumentsRequestSchema>;
 export type ListMetadataModelCatalogResponse = z.infer<typeof ListMetadataModelCatalogResponseSchema>;
 export type TurnScores = z.infer<typeof TurnScoresSchema>;
 export type ChatResponse = z.infer<typeof ChatResponseSchema>;
+export type UpdateDatasourceRequest = z.infer<typeof UpdateDatasourceRequestSchema>;
 export type ExecutionPolicy = z.infer<typeof ExecutionPolicySchema>;
 export type AgentExecutionDetailsResponse = z.infer<typeof AgentExecutionDetailsResponseSchema>;
 export type ParseChartText = z.infer<typeof ParseChartTextSchema>;
 export type ParseDataPoint = z.infer<typeof ParseDataPointSchema>;
 export type ParseTickMark = z.infer<typeof ParseTickMarkSchema>;
 export type ParseTable = z.infer<typeof ParseTableSchema>;
-export type ConnectorConfig = z.infer<typeof ConnectorConfigSchema>;
 export type ConnectorSummary = z.infer<typeof ConnectorSummarySchema>;
+export type IntegrationListResponse = z.infer<typeof IntegrationListResponseSchema>;
 export type DocumentElement = z.infer<typeof DocumentElementSchema>;
 export type BatchExecutionItemState = z.infer<typeof BatchExecutionItemStateSchema>;
 export type BatchExecutionResponse = z.infer<typeof BatchExecutionResponseSchema>;
@@ -3279,8 +3368,6 @@ export type UpdateBatchDefinitionRequest = z.infer<typeof UpdateBatchDefinitionR
 export type UpdateExecutionPolicyRequest = z.infer<typeof UpdateExecutionPolicyRequestSchema>;
 export type ParseSeries = z.infer<typeof ParseSeriesSchema>;
 export type ParseAxisCalibration = z.infer<typeof ParseAxisCalibrationSchema>;
-export type CreateDatasourceRequest = z.infer<typeof CreateDatasourceRequestSchema>;
-export type UpdateDatasourceRequest = z.infer<typeof UpdateDatasourceRequestSchema>;
 export type DatasourceResponse = z.infer<typeof DatasourceResponseSchema>;
 export type MeibelDocumentResult = z.infer<typeof MeibelDocumentResultSchema>;
 export type BatchExecutionItemsPage = z.infer<typeof BatchExecutionItemsPageSchema>;

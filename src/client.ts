@@ -21,6 +21,7 @@ import { IngestResource } from './resources/ingest.js';
 import { TablesResource } from './resources/tables.js';
 import { DocumentsResource } from './resources/documents.js';
 import { ExecutionPoliciesResource } from './resources/execution-policies.js';
+import { IntegrationsResource } from './resources/integrations.js';
 import { MetadataModelCatalogResource } from './resources/metadata-model-catalog.js';
 import { SessionsResource } from './resources/sessions.js';
 
@@ -41,6 +42,7 @@ export class MeibelClient {
   public readonly datasources: DatasourcesResource;
   public readonly documents: DocumentsResource;
   public readonly executionPolicies: ExecutionPoliciesResource;
+  public readonly integrations: IntegrationsResource;
   public readonly metadataModelCatalog: MetadataModelCatalogResource;
   public readonly sessions: SessionsResource;
 
@@ -69,6 +71,7 @@ export class MeibelClient {
     this.datasources = new DatasourcesResource(this.http);
     this.documents = new DocumentsResource(this.http);
     this.executionPolicies = new ExecutionPoliciesResource(this.http);
+    this.integrations = new IntegrationsResource(this.http);
     this.metadataModelCatalog = new MetadataModelCatalogResource(this.http);
     this.sessions = new SessionsResource(this.http);
   }
