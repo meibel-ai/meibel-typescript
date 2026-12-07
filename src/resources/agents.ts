@@ -169,10 +169,10 @@ export class AgentsResource {
  *
  * @throws {ApiError} If the request fails
  *
- * @deprecated publish() is deprecated. Use create() instead.
+ * @deprecated publish() is deprecated. Use agents.deployments.create() instead.
  */
   async publish(agentId: string, body: models.PublishAgentDefinitionRequest, options?: { overrideDraft?: boolean }): Promise<models.PublishAgentDefinitionResponse> {
-    warnDeprecated("publishAgent", "publish() is deprecated. Use create() instead.");
+    warnDeprecated("publishAgent", "publish() is deprecated. Use agents.deployments.create() instead.");
     const queryParams: QueryParams = {
       override_draft: options?.overrideDraft ?? undefined,
     };
