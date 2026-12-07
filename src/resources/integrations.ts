@@ -29,7 +29,7 @@ export class IntegrationsResource {
 /**
  * Get Integration
  *
- * @param integrationId - The integration_id parameter
+ * @param integrationId - Integration id, from GET /integrations
  * @param configId - Return only this config instead of all of them
  *
  * @returns Successful Response
