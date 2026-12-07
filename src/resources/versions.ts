@@ -21,7 +21,7 @@ export class VersionsResource {
  *
  * @throws {ApiError} If the request fails
  */
-  async getAgentHistory(agentId: string): Promise<models.AgentVersionHistoryResponse> {
+  async history(agentId: string): Promise<models.AgentVersionHistoryResponse> {
     const response = await this.http.request<models.AgentVersionHistoryResponse>(`/agents/${agentId}/versions/history`, {
       method: "GET",
       responseShape: "AgentVersionHistoryResponse",
@@ -42,7 +42,7 @@ export class VersionsResource {
  *
  * @throws {ApiError} If the request fails
  */
-  async getAgent(agentId: string, version: string): Promise<models.AgentVersionDetailResponse> {
+  async get(agentId: string, version: string): Promise<models.AgentVersionDetailResponse> {
     const response = await this.http.request<models.AgentVersionDetailResponse>(`/agents/${agentId}/versions/${version}`, {
       method: "GET",
       responseShape: "AgentVersionDetailResponse",
@@ -65,7 +65,7 @@ export class VersionsResource {
  *
  * @throws {ApiError} If the request fails
  */
-  async restoreAgent(agentId: string, version: string, body?: models.RestoreAgentVersionRequest | null): Promise<models.AgentVersion> {
+  async restore(agentId: string, version: string, body?: models.RestoreAgentVersionRequest | null): Promise<models.AgentVersion> {
     const response = await this.http.request<models.AgentVersion>(`/agents/${agentId}/versions/${version}/restore`, {
       method: "POST",
       body,

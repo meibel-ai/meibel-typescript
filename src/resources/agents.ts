@@ -89,7 +89,7 @@ export class AgentsResource {
 /**
  * Get Agent
  *
- * Read the agent: its current version's configuration (`id` is that version's id, `version` its two-word name), its permanent `agent_id` and its `system_deployment_id`. `last_execution_status` and `last_execution_time` are those of the agent's newest session on any version.
+ * Read the agent: its current version's configuration (`id` is that version's id, `version` its two-word name) and its permanent `agent_id`. `last_execution_status` and `last_execution_time` are those of the agent's newest session on any version.
  *
  * With a version id (deprecated): that version, as before; its last execution is that version's.
  *
@@ -136,7 +136,7 @@ export class AgentsResource {
 /**
  * Delete Agent
  *
- * Delete the agent with all its versions, deployments and shares. Refused (409 `agent_has_enabled_deployments`) while any deployment other than the system deployment is enabled: disable those first.
+ * Delete the agent with all its versions, deployments and shares. Refused (409 `agent_has_enabled_deployments`) while any of its deployments is enabled: disable them first.
  *
  * With a version id (deprecated): deletes that one version, as before.
  *
@@ -155,7 +155,9 @@ export class AgentsResource {
 /**
  * Publish Agent
  *
- * **Deprecated.** Use `PUT /agents/{agent_id}/system-deployment` instead. See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
+ * **Deprecated.** Use `POST /agents/{agent_id}/deployments` instead. See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
+ *
+ * Create a deployment (`POST /agents/{agent_id}/deployments`) or repoint one (`PATCH /agents/{agent_id}/deployments/{name}`), and start sessions on it by name.
  *
  * Publish a version (by version id).
  *
@@ -167,10 +169,10 @@ export class AgentsResource {
  *
  * @throws {ApiError} If the request fails
  *
- * @deprecated publish() is deprecated. Use setAgentSystem() instead.
+ * @deprecated publish() is deprecated. Use create() instead.
  */
   async publish(agentId: string, body: models.PublishAgentDefinitionRequest, options?: { overrideDraft?: boolean }): Promise<models.PublishAgentDefinitionResponse> {
-    warnDeprecated("publishAgent", "publish() is deprecated. Use setAgentSystem() instead.");
+    warnDeprecated("publishAgent", "publish() is deprecated. Use create() instead.");
     const queryParams: QueryParams = {
       override_draft: options?.overrideDraft ?? undefined,
     };

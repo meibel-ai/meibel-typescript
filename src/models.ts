@@ -17,8 +17,6 @@ export const AgentDeploymentSchema = z.object({
   versionId: z.string(),
   /** That version's two-word name. */
   versionName: z.union([z.string(), z.null()]).optional(),
-  /** Whether this is the agent's system deployment. */
-  isSystem: z.boolean().optional(),
   /** A disabled deployment takes no new sessions. */
   enabled: z.boolean(),
   /** max_iterations_per_user_message and/or message_wait_timeout_seconds for new sessions. */
@@ -96,8 +94,6 @@ export const AgentSummarySchema = z.object({
   lastExecutionTime: z.union([z.coerce.date(), z.null()]).optional(),
   /** The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids. */
   agentId: z.union([z.string(), z.null()]).optional(),
-  /** The agent's system deployment: what `POST /agents/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed. */
-  systemDeploymentId: z.union([z.string(), z.null()]).optional(),
 });
 
 /**
@@ -896,12 +892,6 @@ export const SessionSummarySchema = z.object({
   owner: z.union([z.string(), z.null()]).optional(),
 });
 
-export const SetSystemDeploymentRequestSchema = z.object({
-  /** The version the system deployment runs from now on. */
-  versionId: z.string(),
-  changeNote: z.union([z.string(), z.null()]).optional(),
-});
-
 /**
  * One box of a cited chunk on a page, in Docling coordinates (PDF points).  Page coordinates only; never carries document text.
  */
@@ -1091,7 +1081,7 @@ export const UpdateAgentDefinitionResponseSchema = z.object({
 });
 
 /**
- * Only the fields sent change. The system deployment cannot be renamed or disabled.
+ * Only the fields sent change.
  */
 export const UpdateAgentDeploymentRequestSchema = z.object({
   name: z.union([z.string(), z.null()]).optional(),
@@ -2482,8 +2472,6 @@ export const AgentDetailResponseSchema = z.object({
   lastExecutionTime: z.union([z.coerce.date(), z.null()]).optional(),
   /** The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids. */
   agentId: z.union([z.string(), z.null()]).optional(),
-  /** The agent's system deployment: what `POST /agents/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed. */
-  systemDeploymentId: z.union([z.string(), z.null()]).optional(),
 });
 
 /**
@@ -2518,8 +2506,6 @@ export const AgentVersionDetailResponseSchema = z.object({
   lastExecutionTime: z.union([z.coerce.date(), z.null()]).optional(),
   /** The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids. */
   agentId: z.union([z.string(), z.null()]).optional(),
-  /** The agent's system deployment: what `POST /agents/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed. */
-  systemDeploymentId: z.union([z.string(), z.null()]).optional(),
   /** The version's number within the agent. */
   versionNumber: z.union([z.number().int(), z.null()]).optional(),
   /** Whether this is the agent's current version. */
@@ -2680,9 +2666,9 @@ export const CreateExecutionPolicyRequestSchema = z.object({
 });
 
 export const CreateSessionRequestSchema = z.object({
-  /** Run this deployment of the agent, by name. Only with an agent's permanent id; with a version id it is refused (422). Not with `version`. */
+  /** Run this deployment of the agent, by name. With an agent's permanent id, name a `deployment` or a `version` (one of the two is required). With a version id it is refused (422). */
   deployment: z.union([z.string(), z.null()]).optional(),
-  /** Run this version of the agent: its id, its number, or "latest" (the newest saved version). Only with an agent's permanent id; with a version id it is refused (422). Not with `deployment`. With neither, an agent's permanent id runs its system deployment (409 `agent_not_deployed` when it was never deployed). */
+  /** Run this version of the agent: its id, its number, or "latest" (the newest saved version). With an agent's permanent id, name a `version` or a `deployment` (one of the two is required). With a version id it is refused (422). */
   version: z.union([z.string(), z.null()]).optional(),
   prompt: z.union([z.string(), z.null()]).optional(),
   initialContext: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
@@ -3151,7 +3137,6 @@ export type RunOutputScores = z.infer<typeof RunOutputScoresSchema>;
 export type ScoreValue = z.infer<typeof ScoreValueSchema>;
 export type SessionMessageItem = z.infer<typeof SessionMessageItemSchema>;
 export type SessionSummary = z.infer<typeof SessionSummarySchema>;
-export type SetSystemDeploymentRequest = z.infer<typeof SetSystemDeploymentRequestSchema>;
 export type SourceRegion = z.infer<typeof SourceRegionSchema>;
 export type SubmitDeepTransformFromDocument = z.infer<typeof SubmitDeepTransformFromDocumentSchema>;
 export type SubmitDeepTransformResponse = z.infer<typeof SubmitDeepTransformResponseSchema>;
