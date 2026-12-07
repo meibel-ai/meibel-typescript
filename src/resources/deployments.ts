@@ -15,14 +15,14 @@ export class DeploymentsResource {
  *
  * The agent's deployments, its system deployment first.
  *
- * @param agentId - The agent's permanent id.
+ * @param agentId - The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
  *
  * @returns Successful Response
  *
  * @throws {ApiError} If the request fails
  */
   async listAgent(agentId: string): Promise<models.AgentDeploymentsResponse> {
-    const response = await this.http.request<models.AgentDeploymentsResponse>(`/agents/id/${agentId}/deployments`, {
+    const response = await this.http.request<models.AgentDeploymentsResponse>(`/agents/${agentId}/deployments`, {
       method: "GET",
       responseShape: "AgentDeploymentsResponse",
     });
@@ -35,7 +35,7 @@ export class DeploymentsResource {
  *
  * Create a deployment of the agent on one of its versions.
  *
- * @param agentId - The agent's permanent id.
+ * @param agentId - The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
  * @param body - Request body
  *
  * @returns Successful Response
@@ -43,7 +43,7 @@ export class DeploymentsResource {
  * @throws {ApiError} If the request fails
  */
   async createAgent(agentId: string, body: models.CreateAgentDeploymentRequest): Promise<models.AgentDeployment> {
-    const response = await this.http.request<models.AgentDeployment>(`/agents/id/${agentId}/deployments`, {
+    const response = await this.http.request<models.AgentDeployment>(`/agents/${agentId}/deployments`, {
       method: "POST",
       body,
       bodyShape: "CreateAgentDeploymentRequest",
@@ -56,7 +56,7 @@ export class DeploymentsResource {
 /**
  * Get Agent Deployment
  *
- * @param agentId - The agent's permanent id.
+ * @param agentId - The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
  * @param name - The deployment's name.
  *
  * @returns Successful Response
@@ -64,7 +64,7 @@ export class DeploymentsResource {
  * @throws {ApiError} If the request fails
  */
   async getAgent(agentId: string, name: string): Promise<models.AgentDeployment> {
-    const response = await this.http.request<models.AgentDeployment>(`/agents/id/${agentId}/deployments/${name}`, {
+    const response = await this.http.request<models.AgentDeployment>(`/agents/${agentId}/deployments/${name}`, {
       method: "GET",
       responseShape: "AgentDeployment",
     });
@@ -77,7 +77,7 @@ export class DeploymentsResource {
  *
  * Repoint, rename, enable, disable or change a deployment. Only the fields sent change.
  *
- * @param agentId - The agent's permanent id.
+ * @param agentId - The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
  * @param name - The deployment's name.
  * @param body - Request body
  *
@@ -86,7 +86,7 @@ export class DeploymentsResource {
  * @throws {ApiError} If the request fails
  */
   async updateAgent(agentId: string, name: string, body: models.UpdateAgentDeploymentRequest): Promise<models.AgentDeployment> {
-    const response = await this.http.request<models.AgentDeployment>(`/agents/id/${agentId}/deployments/${name}`, {
+    const response = await this.http.request<models.AgentDeployment>(`/agents/${agentId}/deployments/${name}`, {
       method: "PATCH",
       body,
       bodyShape: "UpdateAgentDeploymentRequest",
@@ -101,7 +101,7 @@ export class DeploymentsResource {
  *
  * Delete a deployment. The system deployment is deleted only with its agent.
  *
- * @param agentId - The agent's permanent id.
+ * @param agentId - The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
  * @param name - The deployment's name.
  * @param changeNote - Why, recorded in the history
  *
@@ -112,7 +112,7 @@ export class DeploymentsResource {
       change_note: options?.changeNote ?? undefined,
     };
 
-    const response = await this.http.request<void>(`/agents/id/${agentId}/deployments/${name}`, {
+    const response = await this.http.request<void>(`/agents/${agentId}/deployments/${name}`, {
       method: "DELETE",
       params: queryParams,
     });
@@ -125,7 +125,7 @@ export class DeploymentsResource {
  *
  * Every change to the deployment, newest first.
  *
- * @param agentId - The agent's permanent id.
+ * @param agentId - The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
  * @param name - The deployment's name.
  * @param limit - Maximum number of items to return
  * @param offset - Number of items to skip
@@ -140,7 +140,7 @@ export class DeploymentsResource {
       offset: options?.offset ?? undefined,
     };
 
-    const response = await this.http.request<models.AgentDeploymentHistoryResponse>(`/agents/id/${agentId}/deployments/${name}/history`, {
+    const response = await this.http.request<models.AgentDeploymentHistoryResponse>(`/agents/${agentId}/deployments/${name}/history`, {
       method: "GET",
       params: queryParams,
       responseShape: "AgentDeploymentHistoryResponse",
@@ -155,7 +155,7 @@ export class DeploymentsResource {
  * Set the version the agent's system deployment runs; the agent's first deploy creates it. It
  * also publishes that version, so calls by agent name run the same version.
  *
- * @param agentId - The agent's permanent id.
+ * @param agentId - The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
  * @param body - Request body
  *
  * @returns Successful Response
@@ -163,7 +163,7 @@ export class DeploymentsResource {
  * @throws {ApiError} If the request fails
  */
   async setAgentSystem(agentId: string, body: models.SetSystemDeploymentRequest): Promise<models.AgentDeployment> {
-    const response = await this.http.request<models.AgentDeployment>(`/agents/id/${agentId}/system-deployment`, {
+    const response = await this.http.request<models.AgentDeployment>(`/agents/${agentId}/system-deployment`, {
       method: "PUT",
       body,
       bodyShape: "SetSystemDeploymentRequest",

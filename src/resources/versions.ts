@@ -11,38 +11,18 @@ export class VersionsResource {
   constructor(private readonly http: HttpClient) {}
 
 /**
- * List Agent Versions By Id
- *
- * The agent's versions with their numbers, newest first.
- *
- * @param agentId - The agent's permanent id.
- *
- * @returns Successful Response
- *
- * @throws {ApiError} If the request fails
- */
-  async listAgentById(agentId: string): Promise<models.AgentVersionsResponse> {
-    const response = await this.http.request<models.AgentVersionsResponse>(`/agents/id/${agentId}/versions`, {
-      method: "GET",
-      responseShape: "AgentVersionsResponse",
-    });
-
-    return response;
-  }
-
-/**
  * Get Agent Version History
  *
  * The agent's change history, newest first: saves, restores and publishes, with who and why.
  *
- * @param agentId - The agent's permanent id.
+ * @param agentId - The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
  *
  * @returns Successful Response
  *
  * @throws {ApiError} If the request fails
  */
   async getAgentHistory(agentId: string): Promise<models.AgentVersionHistoryResponse> {
-    const response = await this.http.request<models.AgentVersionHistoryResponse>(`/agents/id/${agentId}/versions/history`, {
+    const response = await this.http.request<models.AgentVersionHistoryResponse>(`/agents/${agentId}/versions/history`, {
       method: "GET",
       responseShape: "AgentVersionHistoryResponse",
     });
@@ -55,7 +35,7 @@ export class VersionsResource {
  *
  * One version of the agent, with its full configuration.
  *
- * @param agentId - The agent's permanent id.
+ * @param agentId - The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
  * @param version - A version of the agent: its id, its number, or "latest" (the newest saved version).
  *
  * @returns Successful Response
@@ -63,7 +43,7 @@ export class VersionsResource {
  * @throws {ApiError} If the request fails
  */
   async getAgent(agentId: string, version: string): Promise<models.AgentVersionDetailResponse> {
-    const response = await this.http.request<models.AgentVersionDetailResponse>(`/agents/id/${agentId}/versions/${version}`, {
+    const response = await this.http.request<models.AgentVersionDetailResponse>(`/agents/${agentId}/versions/${version}`, {
       method: "GET",
       responseShape: "AgentVersionDetailResponse",
     });
@@ -77,7 +57,7 @@ export class VersionsResource {
  * Make a version the agent's current version, so the next save builds on it. It copies nothing
  * and moves no deployment.
  *
- * @param agentId - The agent's permanent id.
+ * @param agentId - The agent's permanent id (`agent_id` on the agent); a version id is not accepted here.
  * @param version - A version of the agent: its id, its number, or "latest" (the newest saved version).
  * @param body - Request body
  *
@@ -86,7 +66,7 @@ export class VersionsResource {
  * @throws {ApiError} If the request fails
  */
   async restoreAgent(agentId: string, version: string, body?: models.RestoreAgentVersionRequest | null): Promise<models.AgentVersion> {
-    const response = await this.http.request<models.AgentVersion>(`/agents/id/${agentId}/versions/${version}/restore`, {
+    const response = await this.http.request<models.AgentVersion>(`/agents/${agentId}/versions/${version}/restore`, {
       method: "POST",
       body,
       bodyShape: "RestoreAgentVersionRequest",

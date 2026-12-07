@@ -6,17 +6,6 @@
 
 import { z } from 'zod';
 
-export const AgentByIdResponseSchema = z.object({
-  /** The agent's permanent id. */
-  agentId: z.string(),
-  /** The agent's name (slug). */
-  name: z.string(),
-  /** The agent's current version: the newest saved one, or the one last restored. */
-  currentVersionId: z.string(),
-  /** The agent's system deployment, which runs when a session names no deployment or version. Null when the agent was never deployed. */
-  systemDeploymentId: z.union([z.string(), z.null()]).optional(),
-});
-
 export const AgentDeploymentSchema = z.object({
   id: z.string(),
   /** Unique among the agent's deployments; how sessions and shares address it. */
@@ -90,26 +79,6 @@ export const AgentIdentityContextSchema = z.object({
   toolExecutionId: z.union([z.string(), z.null()]).optional(),
 });
 
-export const AgentSessionSchema = z.object({
-  sessionId: z.string(),
-  /** The agent's permanent id. */
-  agentId: z.union([z.string(), z.null()]).optional(),
-  title: z.union([z.string(), z.null()]).optional(),
-  status: z.string(),
-  /** The two-word name of the version the session ran. */
-  versionName: z.union([z.string(), z.null()]).optional(),
-  /** The deployment it ran on; null when none. */
-  deploymentId: z.union([z.string(), z.null()]).optional(),
-  /** Null when it ran on no deployment, or that deployment is gone. */
-  deploymentName: z.union([z.string(), z.null()]).optional(),
-  /** Where it started: api, new_session, builder_test, try, share, or null for older sessions. */
-  source: z.union([z.string(), z.null()]).optional(),
-  /** The Meibel user id of whoever started it; null when not recorded. */
-  owner: z.union([z.string(), z.null()]).optional(),
-  startTime: z.coerce.date(),
-  lastMessageAt: z.union([z.coerce.date(), z.null()]).optional(),
-});
-
 export const AgentSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -125,9 +94,9 @@ export const AgentSummarySchema = z.object({
   tags: z.array(z.string()).optional(),
   lastExecutionStatus: z.union([z.string(), z.null()]).optional(),
   lastExecutionTime: z.union([z.coerce.date(), z.null()]).optional(),
-  /** The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/id/{agent_id}` routes. Null for an agent saved before permanent ids. */
+  /** The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids. */
   agentId: z.union([z.string(), z.null()]).optional(),
-  /** The agent's system deployment: what `POST /agents/id/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed. */
+  /** The agent's system deployment: what `POST /agents/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed. */
   systemDeploymentId: z.union([z.string(), z.null()]).optional(),
 });
 
@@ -368,7 +337,7 @@ export const CreateAgentResponseSchema = z.object({
   name: z.string(),
   displayName: z.string(),
   version: z.string(),
-  /** The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/id/{agent_id}` routes. Null for an agent saved before permanent ids. */
+  /** The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids. */
   agentId: z.union([z.string(), z.null()]).optional(),
 });
 
@@ -919,7 +888,7 @@ export const SessionSummarySchema = z.object({
   messagesCount: z.number().int().optional(),
   tokenUsage: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
   result: z.array(z.record(z.string(), z.unknown())).optional(),
-  /** The agent's permanent id (use it with the `/agents/id/{agent_id}` routes). Null for a session of an agent saved before permanent ids. */
+  /** The agent's permanent id (use it with the `/agents/{agent_id}` routes). Null for a session of an agent saved before permanent ids. */
   agentId: z.union([z.string(), z.null()]).optional(),
   /** The deployment the session ran on; null when it ran on none. */
   deploymentId: z.union([z.string(), z.null()]).optional(),
@@ -1510,24 +1479,11 @@ export const ScoringJobResponseSchema = z.object({
   explanation: z.union([z.string(), z.null()]).optional(),
 });
 
-export const AgentSessionsResponseSchema = z.object({
-  data: z.array(AgentSessionSchema),
-  total: z.number().int(),
-  offset: z.number().int(),
-  limit: z.union([z.number().int(), z.null()]).optional(),
-  /** How many of the agent's sessions are tests (builder tests and Try). */
-  tests: z.number().int(),
-});
-
 export const AgentListResponseSchema = z.object({
   data: z.array(AgentSummarySchema),
   total: z.number().int(),
   offset: z.number().int(),
   limit: z.union([z.number().int(), z.null()]).optional(),
-});
-
-export const AgentVersionsResponseSchema = z.object({
-  data: z.array(AgentVersionSchema),
 });
 
 export const AgentVersionHistoryResponseSchema = z.object({
@@ -2524,9 +2480,9 @@ export const AgentDetailResponseSchema = z.object({
   executionPolicyIds: z.union([z.array(z.string()), z.null()]).optional(),
   lastExecutionStatus: z.union([z.string(), z.null()]).optional(),
   lastExecutionTime: z.union([z.coerce.date(), z.null()]).optional(),
-  /** The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/id/{agent_id}` routes. Null for an agent saved before permanent ids. */
+  /** The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids. */
   agentId: z.union([z.string(), z.null()]).optional(),
-  /** The agent's system deployment: what `POST /agents/id/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed. */
+  /** The agent's system deployment: what `POST /agents/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed. */
   systemDeploymentId: z.union([z.string(), z.null()]).optional(),
 });
 
@@ -2560,9 +2516,9 @@ export const AgentVersionDetailResponseSchema = z.object({
   executionPolicyIds: z.union([z.array(z.string()), z.null()]).optional(),
   lastExecutionStatus: z.union([z.string(), z.null()]).optional(),
   lastExecutionTime: z.union([z.coerce.date(), z.null()]).optional(),
-  /** The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/id/{agent_id}` routes. Null for an agent saved before permanent ids. */
+  /** The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids. */
   agentId: z.union([z.string(), z.null()]).optional(),
-  /** The agent's system deployment: what `POST /agents/id/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed. */
+  /** The agent's system deployment: what `POST /agents/{agent_id}/sessions` runs when it names no deployment or version. Null when the agent was never deployed. */
   systemDeploymentId: z.union([z.string(), z.null()]).optional(),
   /** The version's number within the agent. */
   versionNumber: z.union([z.number().int(), z.null()]).optional(),
@@ -2667,27 +2623,6 @@ export const CreateAgentDefinitionRequestSchema = z.object({
 });
 
 /**
- * Start a session. Name a deployment or a version, or neither: then the agent's system deployment
-runs, so an application's behaviour changes only when someone deploys.
- */
-export const CreateAgentSessionRequestSchema = z.object({
-  /** A deployment of the agent, by name. */
-  deployment: z.union([z.string(), z.null()]).optional(),
-  /** A version of the agent: its id, its number, or "latest" (the newest saved version). */
-  version: z.union([z.string(), z.null()]).optional(),
-  prompt: z.union([z.string(), z.null()]).optional(),
-  initialContext: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
-  /** Defaults to the deployment's session default, else 20. */
-  maxIterationsPerUserMessage: z.union([z.number().int(), z.null()]).optional(),
-  /** Defaults to the deployment's session default, else 3600. */
-  messageWaitTimeoutSeconds: z.union([z.number().int(), z.null()]).optional(),
-  /** IDs of stored ExecutionPolicies to compose into this session. */
-  executionPolicyIds: z.union([z.array(z.string()), z.null()]).optional(),
-  /** Inline session-level access constraints, composed with the agent's and the deployment's. */
-  executionPolicy: z.union([ExecutionPolicySchema, z.null()]).optional(),
-});
-
-/**
  * Create a new BatchDefinition lineage.
  */
 export const CreateBatchDefinitionRequestSchema = z.object({
@@ -2745,6 +2680,10 @@ export const CreateExecutionPolicyRequestSchema = z.object({
 });
 
 export const CreateSessionRequestSchema = z.object({
+  /** Run this deployment of the agent, by name. Only with an agent's permanent id; with a version id it is refused (422). Not with `version`. */
+  deployment: z.union([z.string(), z.null()]).optional(),
+  /** Run this version of the agent: its id, its number, or "latest" (the newest saved version). Only with an agent's permanent id; with a version id it is refused (422). Not with `deployment`. With neither, an agent's permanent id runs its system deployment (409 `agent_not_deployed` when it was never deployed). */
+  version: z.union([z.string(), z.null()]).optional(),
   prompt: z.union([z.string(), z.null()]).optional(),
   initialContext: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
   maxIterationsPerUserMessage: z.number().int().optional(),
@@ -3141,11 +3080,9 @@ export const ParseStructuredDocumentSchema = z.object({
 });
 
 // Type exports
-export type AgentByIdResponse = z.infer<typeof AgentByIdResponseSchema>;
 export type AgentDeployment = z.infer<typeof AgentDeploymentSchema>;
 export type AgentDeploymentChange = z.infer<typeof AgentDeploymentChangeSchema>;
 export type AgentIdentityContext = z.infer<typeof AgentIdentityContextSchema>;
-export type AgentSession = z.infer<typeof AgentSessionSchema>;
 export type AgentSummary = z.infer<typeof AgentSummarySchema>;
 export type AgentToolDefinition = z.infer<typeof AgentToolDefinitionSchema>;
 export type AgentVersion = z.infer<typeof AgentVersionSchema>;
@@ -3273,9 +3210,7 @@ export type BodySubmitDocumentTransform = z.infer<typeof BodySubmitDocumentTrans
 export type AgentDeploymentsResponse = z.infer<typeof AgentDeploymentsResponseSchema>;
 export type AgentDeploymentHistoryResponse = z.infer<typeof AgentDeploymentHistoryResponseSchema>;
 export type ScoringJobResponse = z.infer<typeof ScoringJobResponseSchema>;
-export type AgentSessionsResponse = z.infer<typeof AgentSessionsResponseSchema>;
 export type AgentListResponse = z.infer<typeof AgentListResponseSchema>;
-export type AgentVersionsResponse = z.infer<typeof AgentVersionsResponseSchema>;
 export type AgentVersionHistoryResponse = z.infer<typeof AgentVersionHistoryResponseSchema>;
 export type AgentVersionListResponse = z.infer<typeof AgentVersionListResponseSchema>;
 export type CreateAgentArtifactRequest = z.infer<typeof CreateAgentArtifactRequestSchema>;
@@ -3349,7 +3284,6 @@ export type AgentDetailResponse = z.infer<typeof AgentDetailResponseSchema>;
 export type AgentVersionDetailResponse = z.infer<typeof AgentVersionDetailResponseSchema>;
 export type BatchDefinitionResponse = z.infer<typeof BatchDefinitionResponseSchema>;
 export type CreateAgentDefinitionRequest = z.infer<typeof CreateAgentDefinitionRequestSchema>;
-export type CreateAgentSessionRequest = z.infer<typeof CreateAgentSessionRequestSchema>;
 export type CreateBatchDefinitionRequest = z.infer<typeof CreateBatchDefinitionRequestSchema>;
 export type CreateExecutionPolicyRequest = z.infer<typeof CreateExecutionPolicyRequestSchema>;
 export type CreateSessionRequest = z.infer<typeof CreateSessionRequestSchema>;

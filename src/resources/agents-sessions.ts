@@ -17,7 +17,7 @@ export class AgentsSessionsResource {
 /**
  * Create Session By Name
  *
- * **Deprecated.** Use `POST /agents/id/{agent_id}/sessions` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+ * **Deprecated.** Use `POST /agents/{agent_id}/sessions` instead. See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
  *
  * Start a session against the latest published version of an agent by name.
  *
@@ -30,10 +30,10 @@ export class AgentsSessionsResource {
  *
  * @throws {ApiError} If the request fails
  *
- * @deprecated createByName() is deprecated. Use createById() instead.
+ * @deprecated createByName() is deprecated. Use create() instead.
  */
   async createByName(name: string, body?: models.CreateSessionRequest | null): Promise<models.CreateSessionResponse> {
-    warnDeprecated("createSessionByName", "createByName() is deprecated. Use createById() instead.");
+    warnDeprecated("createSessionByName", "createByName() is deprecated. Use create() instead.");
     const response = await this.http.request<models.CreateSessionResponse>(`/agents/name/${name}/sessions`, {
       method: "POST",
       body,
@@ -47,31 +47,34 @@ export class AgentsSessionsResource {
 /**
  * List Sessions
  *
- * **Deprecated.** Use `GET /agents/id/{agent_id}/sessions` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+ * The agent's sessions across all its versions, newest first, each with the deployment it ran on and who started it. Filter by `where` (all; latest: sessions on no deployment; tests: builder tests and Try), by `deployment` (name), by `since` and by `status`.
  *
- * Sessions of one version (by version id).
+ * With a version id (deprecated): the sessions of that one version, as before; `where`, `deployment` and `since` are refused (422).
  *
- * @param agentId - The agent_id parameter
+ * @param agentId - The agent's permanent id (`agent_id` on the agent). A version id (`id`) is still accepted here and behaves exactly as before; that use is deprecated, and responses to it carry the `Deprecation` and `Link` headers (RFC 9745). See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
  * @param offset - Number of items to skip
  * @param limit - Maximum number of items to return
- * @param sortBy - Field to sort by: start_time, status
+ * @param sortBy - Field to sort by: start_time, status; with an agent's permanent id also last_message_at
  * @param sortOrder - Sort order: asc or desc
  * @param status - Filter by execution status: RUNNING, COMPLETED, FAILED, CANCELED, TERMINATED
+ * @param where - all (the default); latest (sessions on no deployment); or tests (builder tests and Try). Only with an agent's permanent id.
+ * @param deployment - Only sessions on this deployment, by name. Only with an agent's permanent id.
+ * @param since - Only sessions started at or after this time. Only with an agent's permanent id.
  *
  * @returns Successful Response
  *
  * @throws {ApiError} If the request fails
- *
- * @deprecated list() is deprecated. Use listAgentById() instead.
  */
-  async *list(agentId: string, options?: { offset?: number; limit?: number; sortBy?: string; sortOrder?: string; status?: string | null }): AsyncIterable<models.SessionSummary> {
-    warnDeprecated("listSessions", "list() is deprecated. Use listAgentById() instead.");
+  async *list(agentId: string, options?: { offset?: number; limit?: number; sortBy?: string; sortOrder?: string; status?: string | null; where?: "all" | "latest" | "tests" | null; deployment?: string | null; since?: Date | null }): AsyncIterable<models.SessionSummary> {
     const queryParams: QueryParams = {
       offset: options?.offset ?? undefined,
       limit: options?.limit ?? undefined,
       sort_by: options?.sortBy ?? undefined,
       sort_order: options?.sortOrder ?? undefined,
       status: options?.status ?? undefined,
+      where: options?.where ?? undefined,
+      deployment: options?.deployment ?? undefined,
+      since: options?.since ?? undefined,
     };
 
     yield* paginate<models.SessionSummary>(async (cursor) => {
@@ -92,90 +95,22 @@ export class AgentsSessionsResource {
 /**
  * Create Session
  *
- * **Deprecated.** Use `POST /agents/id/{agent_id}/sessions with "version"` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+ * Start a session with the agent. With a `deployment` (by name), that deployment runs; with a `version` (an id, a number or "latest"), that version runs. With neither, the agent's system deployment runs, so an application's behaviour changes only when someone deploys. An agent that was never deployed has no system deployment: the call is refused (409 `agent_not_deployed`); pass `version: "latest"` to run the newest saved version. Recorded as source `api`, owned by the caller.
  *
- * Start a session on one version (by version id).
+ * With a version id (deprecated): starts a session on that version, as before; `deployment` and `version` are refused (422).
  *
- * @param agentId - The agent_id parameter
+ * @param agentId - The agent's permanent id (`agent_id` on the agent). A version id (`id`) is still accepted here and behaves exactly as before; that use is deprecated, and responses to it carry the `Deprecation` and `Link` headers (RFC 9745). See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
  * @param body - Request body
  *
  * @returns Successful Response
  *
  * @throws {ApiError} If the request fails
- *
- * @deprecated create() is deprecated. Use `POST /agents/id/{agent_id}/sessions with "version"` instead.
  */
   async create(agentId: string, body?: models.CreateSessionRequest | null): Promise<models.CreateSessionResponse> {
-    warnDeprecated("createSession", "create() is deprecated. Use `POST /agents/id/{agent_id}/sessions with \"version\"` instead.");
     const response = await this.http.request<models.CreateSessionResponse>(`/agents/${agentId}/sessions`, {
       method: "POST",
       body,
       bodyShape: "CreateSessionRequest",
-      responseShape: "CreateSessionResponse",
-    });
-
-    return response;
-  }
-
-/**
- * List Agent Sessions By Id
- *
- * The agent's sessions across all its versions, newest first, with where each ran and who started it.
- *
- * @param agentId - The agent's permanent id.
- * @param where - all; latest (sessions on no deployment); or tests (builder tests and Try)
- * @param deployment - Only sessions on this deployment, by name
- * @param since - Only sessions started at or after this time
- * @param offset - Number of items to skip
- * @param limit - Maximum number of items to return
- * @param sortBy - Field to sort by: start_time, status, last_message_at
- * @param sortOrder - Sort order: asc or desc
- *
- * @returns Successful Response
- *
- * @throws {ApiError} If the request fails
- */
-  async listAgentById(agentId: string, options?: { where?: "all" | "latest" | "tests"; deployment?: string | null; since?: Date | null; offset?: number; limit?: number; sortBy?: string; sortOrder?: string }): Promise<models.AgentSessionsResponse> {
-    const queryParams: QueryParams = {
-      where: options?.where ?? undefined,
-      deployment: options?.deployment ?? undefined,
-      since: options?.since ?? undefined,
-      offset: options?.offset ?? undefined,
-      limit: options?.limit ?? undefined,
-      sort_by: options?.sortBy ?? undefined,
-      sort_order: options?.sortOrder ?? undefined,
-    };
-
-    const response = await this.http.request<models.AgentSessionsResponse>(`/agents/id/${agentId}/sessions`, {
-      method: "GET",
-      params: queryParams,
-      responseShape: "AgentSessionsResponse",
-    });
-
-    return response;
-  }
-
-/**
- * Create Session By Id
- *
- * Start a session with the agent. With a `deployment`, that deployment runs; with a `version` (an
- * id, a number or "latest"), that version runs. With neither, the agent's system deployment runs:
- * an application's behaviour then changes only when someone deploys. An agent that was never
- * deployed has no system deployment, and the call is refused (409 `agent_not_deployed`); pass
- * `version: "latest"` to run the newest saved version.
- *
- * @param agentId - The agent's permanent id.
- * @param body - Request body
- *
- * @returns Successful Response
- *
- * @throws {ApiError} If the request fails
- */
-  async createById(agentId: string, body?: models.CreateAgentSessionRequest | null): Promise<models.CreateSessionResponse> {
-    const response = await this.http.request<models.CreateSessionResponse>(`/agents/id/${agentId}/sessions`, {
-      method: "POST",
-      body,
-      bodyShape: "CreateAgentSessionRequest",
       responseShape: "CreateSessionResponse",
     });
 

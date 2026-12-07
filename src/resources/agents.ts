@@ -89,7 +89,11 @@ export class AgentsResource {
 /**
  * Get Agent
  *
- * @param agentId - The agent_id parameter
+ * Read the agent: its current version's configuration (`id` is that version's id, `version` its two-word name), its permanent `agent_id` and its `system_deployment_id`. `last_execution_status` and `last_execution_time` are those of the agent's newest session on any version.
+ *
+ * With a version id (deprecated): that version, as before; its last execution is that version's.
+ *
+ * @param agentId - The agent's permanent id (`agent_id` on the agent). A version id (`id`) is still accepted here and behaves exactly as before; that use is deprecated, and responses to it carry the `Deprecation` and `Link` headers (RFC 9745). See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
  *
  * @returns Successful Response
  *
@@ -107,21 +111,18 @@ export class AgentsResource {
 /**
  * Update Agent
  *
- * **Deprecated.** Use `PUT /agents/id/{agent_id}` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+ * Save a new version of the agent from its current version. The new version becomes the agent's current version and Latest; no deployment moves. To build on an older version, restore it first (`POST /agents/{agent_id}/versions/{version}/restore`). Returns the new version's `id`, `catalog_urn` and `version` (its two-word name).
  *
- * Save a new version from this version (by version id).
+ * With a version id (deprecated): saves a new version from that version, as before.
  *
- * @param agentId - The agent_id parameter
+ * @param agentId - The agent's permanent id (`agent_id` on the agent). A version id (`id`) is still accepted here and behaves exactly as before; that use is deprecated, and responses to it carry the `Deprecation` and `Link` headers (RFC 9745). See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
  * @param body - Request body
  *
  * @returns Successful Response
  *
  * @throws {ApiError} If the request fails
- *
- * @deprecated update() is deprecated. Use saveById() instead.
  */
   async update(agentId: string, body: models.UpdateAgentDefinitionRequest): Promise<models.UpdateAgentDefinitionResponse> {
-    warnDeprecated("updateAgent", "update() is deprecated. Use saveById() instead.");
     const response = await this.http.request<models.UpdateAgentDefinitionResponse>(`/agents/${agentId}`, {
       method: "PUT",
       body,
@@ -135,18 +136,15 @@ export class AgentsResource {
 /**
  * Delete Agent
  *
- * **Deprecated.** Use `DELETE /agents/id/{agent_id}` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+ * Delete the agent with all its versions, deployments and shares. Refused (409 `agent_has_enabled_deployments`) while any deployment other than the system deployment is enabled: disable those first.
  *
- * Delete one version (by version id).
+ * With a version id (deprecated): deletes that one version, as before.
  *
- * @param agentId - The agent_id parameter
+ * @param agentId - The agent's permanent id (`agent_id` on the agent). A version id (`id`) is still accepted here and behaves exactly as before; that use is deprecated, and responses to it carry the `Deprecation` and `Link` headers (RFC 9745). See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
  *
  * @throws {ApiError} If the request fails
- *
- * @deprecated delete() is deprecated. Use deleteById() instead.
  */
   async delete(agentId: string): Promise<void> {
-    warnDeprecated("deleteAgent", "delete() is deprecated. Use deleteById() instead.");
     const response = await this.http.request<void>(`/agents/${agentId}`, {
       method: "DELETE",
     });
@@ -157,7 +155,7 @@ export class AgentsResource {
 /**
  * Publish Agent
  *
- * **Deprecated.** Use `PUT /agents/id/{agent_id}/system-deployment` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+ * **Deprecated.** Use `PUT /agents/{agent_id}/system-deployment` instead. See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
  *
  * Publish a version (by version id).
  *
@@ -191,11 +189,11 @@ export class AgentsResource {
 /**
  * List Agent Versions
  *
- * **Deprecated.** Use `GET /agents/id/{agent_id}/versions` instead. See the migration guide: https://docs.meibel.ai/api-reference/guides/migrate-agents-permanent-id
+ * The agent's versions, newest first, each with whether it is published. For version numbers, the change history and restore, see `/agents/{agent_id}/versions/history` and `/agents/{agent_id}/versions/{version}`.
  *
- * The versions of the agent this version belongs to.
+ * With a version id (deprecated): the versions of the agent that version belongs to, as before.
  *
- * @param agentId - The agent_id parameter
+ * @param agentId - The agent's permanent id (`agent_id` on the agent). A version id (`id`) is still accepted here and behaves exactly as before; that use is deprecated, and responses to it carry the `Deprecation` and `Link` headers (RFC 9745). See the migration guide: https://docs.meibel.ai/api-ref-guides/migrate-agents-permanent-id
  * @param published - If true, return only published versions. If omitted, return all versions.
  * @param offset - Number of items to skip
  * @param limit - Maximum number of items to return
@@ -203,11 +201,8 @@ export class AgentsResource {
  * @returns Successful Response
  *
  * @throws {ApiError} If the request fails
- *
- * @deprecated listVersions() is deprecated. Use listAgentById() instead.
  */
   async *listVersions(agentId: string, options?: { published?: boolean | null; offset?: number; limit?: number | null }): AsyncIterable<models.AgentVersionSummary> {
-    warnDeprecated("listAgentVersions", "listVersions() is deprecated. Use listAgentById() instead.");
     const queryParams: QueryParams = {
       published: options?.published ?? undefined,
       offset: options?.offset ?? undefined,
@@ -227,68 +222,6 @@ export class AgentsResource {
         items: response.data ?? [],
       };
     });
-  }
-
-/**
- * Get Agent By Id
- *
- * Read an agent by its permanent id, with its current version and its system deployment.
- *
- * @param agentId - The agent's permanent id.
- *
- * @returns Successful Response
- *
- * @throws {ApiError} If the request fails
- */
-  async getById(agentId: string): Promise<models.AgentByIdResponse> {
-    const response = await this.http.request<models.AgentByIdResponse>(`/agents/id/${agentId}`, {
-      method: "GET",
-      responseShape: "AgentByIdResponse",
-    });
-
-    return response;
-  }
-
-/**
- * Save Agent By Id
- *
- * Save a new version of the agent from its current version. The new version becomes current and
- * Latest; no deployment moves. To build on an older version, restore it first.
- *
- * @param agentId - The agent's permanent id.
- * @param body - Request body
- *
- * @returns Successful Response
- *
- * @throws {ApiError} If the request fails
- */
-  async saveById(agentId: string, body: models.UpdateAgentDefinitionRequest): Promise<models.AgentVersion> {
-    const response = await this.http.request<models.AgentVersion>(`/agents/id/${agentId}`, {
-      method: "PUT",
-      body,
-      bodyShape: "UpdateAgentDefinitionRequest",
-      responseShape: "AgentVersion",
-    });
-
-    return response;
-  }
-
-/**
- * Delete Agent By Id
- *
- * Delete the agent with all its versions, deployments and shares. Refused (409) while any
- * deployment other than the system deployment is enabled: disable those first.
- *
- * @param agentId - The agent's permanent id.
- *
- * @throws {ApiError} If the request fails
- */
-  async deleteById(agentId: string): Promise<void> {
-    const response = await this.http.request<void>(`/agents/id/${agentId}`, {
-      method: "DELETE",
-    });
-
-    return response;
   }
 
 }
