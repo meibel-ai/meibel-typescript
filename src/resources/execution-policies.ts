@@ -20,6 +20,7 @@ export class ExecutionPoliciesResource {
   async list(): Promise<models.GetExecutionPoliciesResponse> {
     const response = await this.http.request<models.GetExecutionPoliciesResponse>("/execution-policies", {
       method: "GET",
+      responseShape: "GetExecutionPoliciesResponse",
     });
 
     return response;
@@ -38,6 +39,8 @@ export class ExecutionPoliciesResource {
     const response = await this.http.request<models.ExecutionPolicyResponse>("/execution-policies", {
       method: "POST",
       body,
+      bodyShape: "CreateExecutionPolicyRequest",
+      responseShape: "ExecutionPolicyResponse",
     });
 
     return response;
@@ -55,6 +58,7 @@ export class ExecutionPoliciesResource {
   async get(policyId: string): Promise<models.ExecutionPolicyResponse> {
     const response = await this.http.request<models.ExecutionPolicyResponse>(`/execution-policies/${policyId}`, {
       method: "GET",
+      responseShape: "ExecutionPolicyResponse",
     });
 
     return response;
@@ -74,6 +78,8 @@ export class ExecutionPoliciesResource {
     const response = await this.http.request<models.ExecutionPolicyResponse>(`/execution-policies/${policyId}`, {
       method: "PUT",
       body,
+      bodyShape: "UpdateExecutionPolicyRequest",
+      responseShape: "ExecutionPolicyResponse",
     });
 
     return response;

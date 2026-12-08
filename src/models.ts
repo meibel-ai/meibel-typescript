@@ -6,6 +6,43 @@
 
 import { z } from 'zod';
 
+export const AgentDeploymentSchema = z.object({
+  id: z.string(),
+  /** Unique among the agent's deployments; how sessions and shares address it. */
+  name: z.string(),
+  description: z.union([z.string(), z.null()]).optional(),
+  /** The agent's permanent id. */
+  agentId: z.string(),
+  /** The version the deployment runs. */
+  versionId: z.string(),
+  /** That version's two-word name. */
+  versionName: z.union([z.string(), z.null()]).optional(),
+  /** A disabled deployment takes no new sessions. */
+  enabled: z.boolean(),
+  /** max_iterations_per_user_message and/or message_wait_timeout_seconds for new sessions. */
+  sessionDefaults: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
+  executionPolicyIds: z.union([z.array(z.string()), z.null()]).optional(),
+  executionPolicy: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
+  createdBy: z.union([z.string(), z.null()]).optional(),
+  createdAt: z.union([z.coerce.date(), z.null()]).optional(),
+  updatedBy: z.union([z.string(), z.null()]).optional(),
+  updatedAt: z.union([z.coerce.date(), z.null()]).optional(),
+});
+
+export const AgentDeploymentChangeSchema = z.object({
+  id: z.string(),
+  /** create, repoint, update, enable, disable, rename, delete or publish. */
+  kind: z.string(),
+  actor: z.union([z.string(), z.null()]).optional(),
+  fromVersionId: z.union([z.string(), z.null()]).optional(),
+  toVersionId: z.union([z.string(), z.null()]).optional(),
+  note: z.union([z.string(), z.null()]).optional(),
+  changes: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
+  /** Where the change came from: api, dashboard, or null. */
+  source: z.union([z.string(), z.null()]).optional(),
+  createdAt: z.union([z.coerce.date(), z.null()]).optional(),
+});
+
 /**
  * Identifies the agent, workflow, and tool context that produced the scored output.
  */
@@ -51,8 +88,12 @@ export const AgentSummarySchema = z.object({
   llmModel: z.string(),
   toolCount: z.number().int(),
   datasourceCount: z.number().int(),
+  /** Agent tags, e.g. 'batch-agent' and 'batch-definition:<id>' on agents a unified batch definition created. */
+  tags: z.array(z.string()).optional(),
   lastExecutionStatus: z.union([z.string(), z.null()]).optional(),
   lastExecutionTime: z.union([z.coerce.date(), z.null()]).optional(),
+  /** The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids. */
+  agentId: z.union([z.string(), z.null()]).optional(),
 });
 
 /**
@@ -67,7 +108,7 @@ export const AgentToolDefinitionSchema = z.object({
   description: z.union([z.string(), z.null()]).optional(),
   /** Tool config passed to activity via tool_context (datasource_id, base_prompt, etc.) */
   config: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
-  /** Optional override for the tool's parameters schema */
+  /** max_iterations_per_user_message and/or message_wait_timeout_seconds */
   parametersSchema: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
   /** When to use this tool (injected into system prompt) */
   useFor: z.union([z.array(z.string()), z.null()]).optional(),
@@ -77,6 +118,33 @@ export const AgentToolDefinitionSchema = z.object({
   requireApproval: z.union([z.boolean(), z.null()]).optional(),
   /** Message to display when requesting approval (supports {{variable}} templates) */
   approvalMessage: z.union([z.string(), z.null()]).optional(),
+});
+
+export const AgentVersionSchema = z.object({
+  /** The version's number within the agent. */
+  version: z.union([z.number().int(), z.null()]).optional(),
+  /** The version's id. */
+  versionId: z.string(),
+  /** The version's two-word name. */
+  versionName: z.string(),
+  /** The number of the version it was saved from. */
+  parentVersion: z.union([z.number().int(), z.null()]).optional(),
+  /** Whether this is the agent's current version. */
+  isCurrent: z.boolean(),
+  createdBy: z.union([z.string(), z.null()]).optional(),
+  createdAt: z.coerce.date(),
+});
+
+export const AgentVersionChangeSchema = z.object({
+  /** update (a save), restore, publish, or delete. */
+  kind: z.string(),
+  actor: z.union([z.string(), z.null()]).optional(),
+  fromVersion: z.union([z.number().int(), z.null()]).optional(),
+  fromVersionId: z.union([z.string(), z.null()]).optional(),
+  toVersion: z.union([z.number().int(), z.null()]).optional(),
+  toVersionId: z.union([z.string(), z.null()]).optional(),
+  note: z.union([z.string(), z.null()]).optional(),
+  createdAt: z.coerce.date(),
 });
 
 export const AgentVersionSummarySchema = z.object({
@@ -91,6 +159,16 @@ export const AgentVersionSummarySchema = z.object({
   isPublished: z.boolean(),
   publishedAt: z.union([z.coerce.date(), z.null()]).optional(),
   commitMessage: z.union([z.string(), z.null()]).optional(),
+});
+
+/**
+ * A stream a config allows, and which of its columns are allowed.
+ */
+export const AllowedStreamSchema = z.object({
+  /** Stream name */
+  name: z.string(),
+  /** Allowed columns — '*' for all, or a list of column names */
+  columns: z.union([z.array(z.string()), z.string()]).optional(),
 });
 
 /**
@@ -149,20 +227,22 @@ export const BatchDefinitionFiltersSchema = z.object({
   regex: z.union([z.string(), z.null()]).optional(),
   /** Filter Data Elements by content type */
   mediaTypes: z.union([z.array(z.string()), z.null()]).optional(),
-  /** Recipe-pinned subset of Data Element IDs. */
+  /** Recipe-pinned subset of Data Element IDs (at most 25,000). */
   elementIds: z.union([z.array(z.string()), z.null()]).optional(),
+  /** Glob patterns of input files to skip, e.g. `["*.tmp", "__MACOSX/"]`. Absent, null or `[]` = skip nothing; a list is used exactly as given. A pattern without `/` matches a file name (the last path segment) in any folder; a pattern ending in `/` (no other `/`) matches a folder name anywhere in the path, so everything under it is skipped. `*` matches any characters within one name, `?` exactly one; matching ignores case. Any other `/` (leading or in the middle) and `**` are rejected, as are empty patterns, control characters, patterns over 200 characters and more than 100 patterns. On update, a `filters` object without `exclude` (or with null) keeps the current list. */
+  exclude: z.union([z.array(z.string()), z.null()]).optional(),
 });
 
 /**
- * Per-item result from the Temporal workflow.
+ * One attempt of an item (DEL-1878).
  */
-export const BatchItemResultSchema = z.object({
-  inputDataElementId: z.string(),
-  filename: z.string(),
-  status: z.string(),
-  error: z.union([z.string(), z.null()]).optional(),
-  outputArtifacts: z.union([z.array(z.union([z.record(z.string(), z.unknown()), z.null()])), z.null()]).optional(),
-  attempts: z.union([z.number().int(), z.null()]).optional(),
+export const BatchItemAttemptTimeSchema = z.object({
+  /** 1 for the first attempt */
+  attempt: z.union([z.number().int(), z.null()]).optional(),
+  /** When the attempt started. ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. */
+  startedAt: z.union([z.string(), z.null()]).optional(),
+  /** When the attempt settled; null while it runs. ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. */
+  endedAt: z.union([z.string(), z.null()]).optional(),
 });
 
 export const BodySendChatMessageStreamSchema = z.object({
@@ -170,7 +250,8 @@ export const BodySendChatMessageStreamSchema = z.object({
   timeoutSeconds: z.union([z.number().int(), z.null()]).optional(),
   includeThinking: z.union([z.boolean(), z.null()]).optional(),
   includeToolActivity: z.union([z.boolean(), z.null()]).optional(),
-  files: z.union([z.array(z.string()), z.null()]).optional(),
+  pages: z.union([z.array(z.string()), z.null()]).optional(),
+  files: z.union([z.array(z.instanceof(Uint8Array)), z.null()]).optional(),
 });
 
 export const BoundingBoxSchema = z.object({
@@ -187,7 +268,7 @@ export const BoundingBoxSchema = z.object({
 export const CallToActionSchema = z.object({
   label: z.string(),
   action: z.string(),
-  /** Optional override for the tool's parameters schema */
+  /** max_iterations_per_user_message and/or message_wait_timeout_seconds */
   actionData: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
 });
 
@@ -203,6 +284,19 @@ export const ChatMessageRequestSchema = z.object({
   includeThinking: z.union([z.boolean(), z.null()]).optional(),
   /** Whether to include tool call/result activity */
   includeToolActivity: z.union([z.boolean(), z.null()]).optional(),
+});
+
+/**
+ * One box of the cited passage on a page, in PDF points (Docling coordinates).
+ */
+export const CitationRegionSchema = z.object({
+  page: z.number().int(),
+  l: z.number(),
+  t: z.number(),
+  r: z.number(),
+  b: z.number(),
+  /** `BOTTOMLEFT` or `TOPLEFT` */
+  coordOrigin: z.union([z.string(), z.null()]).optional(),
 });
 
 /**
@@ -229,11 +323,28 @@ export const CloudStorageConnectorSummarySchema = z.object({
   provider: z.enum(["s3", "gcs"]),
 });
 
+export const CreateAgentDeploymentRequestSchema = z.object({
+  /** 1-63 lowercase letters, digits or hyphens; unique among the agent's deployments. */
+  name: z.string(),
+  /** The version to run. */
+  versionId: z.string(),
+  description: z.union([z.string(), z.null()]).optional(),
+  /** max_iterations_per_user_message and/or message_wait_timeout_seconds for new sessions. */
+  sessionDefaults: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
+  /** Stored policies composed into every session. */
+  executionPolicyIds: z.union([z.array(z.string()), z.null()]).optional(),
+  /** An inline policy composed into every session. */
+  executionPolicy: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
+  changeNote: z.union([z.string(), z.null()]).optional(),
+});
+
 export const CreateAgentResponseSchema = z.object({
   id: z.string(),
   name: z.string(),
   displayName: z.string(),
   version: z.string(),
+  /** The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids. */
+  agentId: z.union([z.string(), z.null()]).optional(),
 });
 
 export const CreateArtifactSchemaResponseSchema = z.object({
@@ -251,6 +362,12 @@ export const CreateBatchDefinitionResponseSchema = z.object({
   catalogUrn: z.string(),
   name: z.string(),
   version: z.string(),
+  /** Unified mode: id of the extract agent version ARS created (handles unstructured files); null for other modes. */
+  extractAgentId: z.union([z.string(), z.null()]).optional(),
+  /** Unified mode: id of the transform agent version ARS created (handles structured files); null for other modes. */
+  transformAgentId: z.union([z.string(), z.null()]).optional(),
+  /** Non-blocking warnings about the definition. Any mode: concurrency is above the organization's batch concurrency limit (the batch will run at most that many items at once). Unified mode also: the output datasource is the input datasource, or the target artifact is already a list. */
+  warnings: z.union([z.array(z.string()), z.null()]).optional(),
 });
 
 export const CreateSessionResponseSchema = z.object({
@@ -277,6 +394,18 @@ export const DataElementResponseSchema = z.object({
   createdAt: z.union([z.string(), z.null()]).optional(),
   /** ISO 8601 last-update timestamp */
   updatedAt: z.union([z.string(), z.null()]).optional(),
+  /** Path of the file within the datasource */
+  path: z.union([z.string(), z.null()]).optional(),
+  /** Size of the file in bytes, as discovered in storage */
+  size: z.union([z.number().int(), z.null()]).optional(),
+  /** The processing stage the file last reached: `discovery`, `parsing` or `ingestion`. An open set: new stages may be added, so treat an unknown value as a stage you do not track */
+  stage: z.union([z.string(), z.null()]).optional(),
+  /** How the file fared in that stage: `in_progress`, `complete`, `failed` or `partial`. An open set, like `stage` */
+  stageStatus: z.union([z.string(), z.null()]).optional(),
+  /** Why the stage failed or was partial, when it did */
+  stageReason: z.union([z.string(), z.null()]).optional(),
+  /** True when the file changed in storage after it was last processed, so its content is out of date until the next ingest */
+  isStale: z.union([z.boolean(), z.null()]).optional(),
 });
 
 /**
@@ -287,20 +416,10 @@ export const DataElementSearchRequestSchema = z.object({
   regexFilter: z.union([z.string(), z.null()]).optional(),
   /** Filter by MIME types */
   mediaTypeFilters: z.union([z.array(z.string()), z.null()]).optional(),
-});
-
-/**
- * Connect to a relational database.
- */
-export const DatabaseConnectorSchema = z.object({
-  /** Database host address */
-  host: z.string(),
-  /** Database port */
-  port: z.number().int(),
-  /** Database name */
-  database: z.string(),
-  /** Schema name (defaults to public) */
-  schemaName: z.union([z.string(), z.null()]).optional(),
+  /** Only files whose last stage is one of these: `discovery`, `parsing`, `ingestion` */
+  stage: z.union([z.array(z.string()), z.null()]).optional(),
+  /** Only files whose stage status is one of these: `in_progress`, `complete`, `failed`, `partial`. With `stage`, both must match: `stage=[parsing]` and `stage_status=[failed]` finds the files that failed to parse */
+  stageStatus: z.union([z.array(z.string()), z.null()]).optional(),
 });
 
 /**
@@ -385,6 +504,18 @@ export const DownloadJobResponseSchema = z.object({
 export const ExecuteBatchDefinitionResponseSchema = z.object({
   executionId: z.string(),
   workflowId: z.string(),
+  /** Non-blocking warnings about this run, e.g. the definition's concurrency is above the organization's batch concurrency limit, so the batch runs at most that many items at once (fewer while the organization's other batches are running). */
+  warnings: z.union([z.array(z.string()), z.null()]).optional(),
+});
+
+/**
+ * A file of an upload that was not stored.
+ */
+export const FailedFileSchema = z.object({
+  /** Name of the file as it was uploaded */
+  filename: z.string(),
+  /** Why the file was not stored */
+  error: z.union([z.string(), z.null()]).optional(),
 });
 
 export const FieldSummarySchema = z.object({
@@ -423,6 +554,11 @@ export const FilesSummaryResponseSchema = z.object({
 });
 
 /**
+ * Opt-in extras on `run` and `run/stream`.
+ */
+export const IncludeOptionSchema = z.literal("outputs");
+
+/**
  * Per-method file counts produced by the latest ingest run.
  */
 export const IngestMethodCountsResponseSchema = z.object({
@@ -448,10 +584,72 @@ export const IngestMethodSummarySchema = z.object({
   adds: z.number().int().optional(),
   /** Files re-processed because they changed */
   updates: z.number().int().optional(),
-  /** Files that errored during processing */
+  /** Files that failed during processing. Failed files are counted against the method that indexes documents (`RAG`), since that is where the run reports them */
   errors: z.number().int().optional(),
   /** Files that produced warnings during processing */
   warnings: z.number().int().optional(),
+});
+
+/**
+ * One ingest run of one method, from the datasource's ingest history.
+ */
+export const IngestRunSchema = z.object({
+  /** Identifier of the run. List its files at GET /datasources/{id}/ingest-runs/{run_id}/files */
+  runId: z.string(),
+  /** Ingest method the run belongs to (e.g. `RAG`, `TAG`, `RefGraph`). One ingest of a datasource has a run for each method it uses */
+  method: z.string(),
+  /** ISO 8601 timestamp of the first file the run recorded */
+  startedAt: z.union([z.string(), z.null()]).optional(),
+  /** ISO 8601 timestamp of the last file the run recorded */
+  completedAt: z.union([z.string(), z.null()]).optional(),
+  /** Files the run recorded */
+  files: z.number().int().optional(),
+  /** Files the run added */
+  added: z.number().int().optional(),
+  /** Files the run re-processed because they changed */
+  updated: z.number().int().optional(),
+});
+
+/**
+ * Why an ingest run stopped.
+ */
+export const IngestRunFailureSchema = z.object({
+  /** The stage that failed, such as `discovery`, `documents` or `run`. An open set */
+  stage: z.string(),
+  /** A stable code for the failure, such as `stage_failed` */
+  code: z.string(),
+  /** What went wrong, for a person to read */
+  message: z.string(),
+});
+
+/**
+ * A file an ingest run recorded.
+ */
+export const IngestRunFileSchema = z.object({
+  /** ID of the data element */
+  dataElementId: z.string(),
+  /** Name of the data element, when it still exists */
+  name: z.union([z.string(), z.null()]).optional(),
+  /** Path of the data element, when it still exists */
+  path: z.union([z.string(), z.null()]).optional(),
+  /** What the run did with the file: `added` or `updated`. An open set */
+  operation: z.string(),
+  /** Ingest method that recorded the file */
+  method: z.string(),
+  /** ISO 8601 timestamp when the run recorded the file */
+  ingestedAt: z.string(),
+});
+
+/**
+ * File counts of a finished ingest run.
+ */
+export const IngestRunSummarySchema = z.object({
+  /** Files the run processed */
+  processed: z.union([z.number().int(), z.null()]).optional(),
+  /** Files the run processed successfully */
+  succeeded: z.union([z.number().int(), z.null()]).optional(),
+  /** Files the run failed to process. List them with GET /datasources/{id}/data-elements?stage_status=failed */
+  failed: z.union([z.number().int(), z.null()]).optional(),
 });
 
 /**
@@ -460,11 +658,68 @@ export const IngestMethodSummarySchema = z.object({
 export const IngestStatusSchema = z.enum(["not_started", "running", "completed", "failed", "canceled", "terminated", "timed_out", "unknown"]);
 
 /**
+ * Connect using an existing integration's saved credentials. Integrations are created in the Meibel app.
+ */
+export const IntegrationConnectorSchema = z.object({
+  /** Id of the integration to use, from GET /integrations */
+  integrationId: z.string(),
+  /** Saved config to use as the base — omit to use the integration's default config */
+  configId: z.union([z.string(), z.null()]).optional(),
+  /** Partial override merged on top of the saved config */
+  config: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
+});
+
+/**
+ * Public-facing summary of an integration-backed connector. Credentials are never included.
+ */
+export const IntegrationConnectorSummarySchema = z.object({
+  /** Display name of the connector type this integration uses */
+  connectorName: z.string(),
+  /** Non-credential config in effect for this datasource */
+  config: z.record(z.string(), z.unknown()).optional(),
+});
+
+/**
+ * What kind of problem the issue is, for filtering.
+ */
+export const IssueCategorySchema = z.enum(["input", "extraction", "output", "output_quality", "schema_mismatch", "grounding", "configuration", "infrastructure", "processing"]);
+
+/**
+ * IssueCount
+ */
+export const IssueCountSchema = z.object({
+  /** Issues of this kind, summed over their count. */
+  occurrences: z.number().int(),
+  /** Items (succeeded or failed) with at least one issue of this kind. */
+  items: z.number().int(),
+});
+
+/**
+ * Where the issue happened. Every field is optional.
+ */
+export const IssueScopeSchema = z.object({
+  /** The input file (or output file) the issue is about. */
+  file: z.union([z.string(), z.null()]).optional(),
+  /** The workbook sheet the issue is about. */
+  sheet: z.union([z.string(), z.null()]).optional(),
+  /** 1-based row numbers in the source (sheet or file) the issue is about. */
+  rows: z.union([z.array(z.number().int()), z.null()]).optional(),
+  /** The output artifact the issue is about. */
+  artifact: z.union([z.string(), z.null()]).optional(),
+});
+
+/**
+ * How bad the event is, whatever happened as a result. Fixed per code; a setting never changes it.
+ */
+export const IssueSeveritySchema = z.enum(["info", "warning", "error"]);
+
+/**
  * LegacyBatchExecutionParams
  */
 export const LegacyBatchExecutionParamsSchema = z.object({
   concurrency: z.union([z.number().int(), z.null()]).optional(),
   retryLimit: z.union([z.number().int(), z.null()]).optional(),
+  itemTimeoutSeconds: z.union([z.number().int(), z.null()]).optional(),
 });
 
 /**
@@ -474,6 +729,8 @@ export const LegacyBatchInputFiltersSchema = z.object({
   regex: z.union([z.string(), z.null()]).optional(),
   mediaTypes: z.union([z.array(z.string()), z.null()]).optional(),
   elementIds: z.union([z.array(z.string()), z.null()]).optional(),
+  /** Glob patterns of input files to skip, e.g. `["*.tmp", "__MACOSX/"]`. Absent, null or `[]` = skip nothing; a list is used exactly as given. A pattern without `/` matches a file name (the last path segment) in any folder; a pattern ending in `/` (no other `/`) matches a folder name anywhere in the path, so everything under it is skipped. `*` matches any characters within one name, `?` exactly one; matching ignores case. Any other `/` (leading or in the middle) and `**` are rejected, as are empty patterns, control characters, patterns over 200 characters and more than 100 patterns. On update, a `filters` object without `exclude` (or with null) keeps the current list. */
+  exclude: z.union([z.array(z.string()), z.null()]).optional(),
   additionalProperties: z.record(z.string(), z.unknown()).optional(),
 });
 
@@ -518,6 +775,17 @@ export const MoveDocumentsResponseSchema = z.object({
   workflowId: z.string(),
   /** Number of documents submitted for move */
   documentsCount: z.number().int(),
+});
+
+/**
+ * Which output. Today always a turn's answer (`kind: "answer"`, `name: "answer"`).
+ */
+export const OutputRefSchema = z.object({
+  sessionId: z.string(),
+  turn: z.number().int(),
+  /** `answer`. Outputs per tool result and per artifact come later. */
+  kind: z.string(),
+  name: z.string(),
 });
 
 /**
@@ -572,11 +840,45 @@ export const PublishAgentDefinitionResponseSchema = z.object({
 });
 
 /**
- * Constraints for RAG (vector search) queries within a datasource.  Controls which documents the agent can retrieve via vector search.  Filters use MongoDB-style constraint dicts. Plain values are automatically normalized to ``{"$eq": value}`` on construction.  Built-in fields:   - ``data_element.__id__``: scope by data element ID   - ``data_element.__name__``: scope by original filename  Custom indexed metadata fields (e.g., ``author``, ``document_type``) are also supported when configured on the datasource.  Supported operators:   - Comparison: ``$eq``, ``$ne``, ``$gt``, ``$gte``, ``$lt``, ``$lte``   - Set: ``$in``, ``$nin``   - Logical: ``$and``, ``$or``, ``$not``
+ * Constraints for RAG (vector search) queries within a datasource.  Controls which documents the agent can retrieve via vector search.  Filters use constraint dicts with $-prefixed operators. Plain values are automatically normalized to ``{"$eq": value}`` on construction.  Built-in fields:   - ``data_element.__id__``: scope by data element ID   - ``data_element.__name__``: scope by original filename  Custom indexed metadata fields (e.g., ``author``, ``document_type``) are also supported when configured on the datasource.  Supported operators:   - Comparison: ``$eq``, ``$ne``, ``$gt``, ``$gte``, ``$lt``, ``$lte``   - Set: ``$in``, ``$nin``   - Logical: ``$and``, ``$or``, ``$not``
  */
 export const RagConstraintsSchema = z.object({
-  /** Optional override for the tool's parameters schema */
+  /** max_iterations_per_user_message and/or message_wait_timeout_seconds */
   filter: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
+});
+
+export const RestoreAgentVersionRequestSchema = z.object({
+  /** Why, recorded in the version history. */
+  note: z.union([z.string(), z.null()]).optional(),
+});
+
+/**
+ * DEL-1903: where a finished run's files landed, each file in exactly one bucket (skipped files are left out). The dashboard's Runs tab rules (unified runs only).
+ */
+export const RunItemBucketsSchema = z.object({
+  /** Succeeded with no error or warning issue (info notes don't count) */
+  clean: z.number().int(),
+  /** Succeeded with at least one warning issue and no error issue */
+  warningsOnly: z.number().int(),
+  /** Succeeded with at least one error issue (any attempt), which a setting tolerated */
+  finishedWithErrors: z.number().int(),
+  /** Failed */
+  failed: z.number().int(),
+});
+
+/**
+ * Scores are never final when `run` returns: `pending` or `not_configured`. Read them later with
+`GET /sessions/{session_id}/outputs?signal_id=...`.
+ */
+export const RunOutputScoresSchema = z.object({
+  state: z.string(),
+  covers: z.string().optional(),
+});
+
+export const ScoreValueSchema = z.object({
+  value: z.number(),
+  /** `likert` (0-10) or `unit_float` (0-1) */
+  scoreType: z.string(),
 });
 
 export const SessionMessageItemSchema = z.object({
@@ -600,17 +902,24 @@ export const SessionSummarySchema = z.object({
   messagesCount: z.number().int().optional(),
   tokenUsage: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
   result: z.array(z.record(z.string(), z.unknown())).optional(),
+  /** The agent's permanent id (use it with the `/agents/{agent_id}` routes). Null for a session of an agent saved before permanent ids. */
+  agentId: z.union([z.string(), z.null()]).optional(),
+  /** The deployment the session ran on; null when it ran on none. */
+  deploymentId: z.union([z.string(), z.null()]).optional(),
+  /** The Meibel user id of whoever started the session; null when not recorded. */
+  owner: z.union([z.string(), z.null()]).optional(),
 });
 
 /**
- * A source/citation in the response.
+ * One box of a cited chunk on a page, in Docling coordinates (PDF points).  Page coordinates only; never carries document text.
  */
-export const SourceSchema = z.object({
-  title: z.string(),
-  url: z.union([z.string(), z.null()]).optional(),
-  snippet: z.union([z.string(), z.null()]).optional(),
-  dataElementId: z.union([z.string(), z.null()]).optional(),
-  relevanceScore: z.union([z.number(), z.number().int(), z.null()]).optional(),
+export const SourceRegionSchema = z.object({
+  page: z.number().int(),
+  l: z.union([z.number(), z.number().int()]),
+  t: z.union([z.number(), z.number().int()]),
+  r: z.union([z.number(), z.number().int()]),
+  b: z.union([z.number(), z.number().int()]),
+  coordOrigin: z.union([z.string(), z.null()]).optional(),
 });
 
 /**
@@ -674,10 +983,10 @@ export const TagColumnUpdateItemSchema = z.object({
 });
 
 /**
- * Constraints for TAG (SQL/database) queries within a datasource.  Controls which tables and rows the agent can access, and which columns are redacted from query output.  Filters use MongoDB-style constraint dicts. Plain values are automatically normalized to ``{"$eq": value}`` on construction.  Supported operators:   - Comparison: ``$eq``, ``$ne``, ``$gt``, ``$gte``, ``$lt``, ``$lte``   - Set: ``$in``, ``$nin``   - Logical: ``$and``, ``$or``, ``$not``
+ * Constraints for TAG (SQL/database) queries within a datasource.  Controls which tables and rows the agent can access, and which columns are redacted from query output.  Filters use constraint dicts with $-prefixed operators. Plain values are automatically normalized to ``{"$eq": value}`` on construction.  Supported operators:   - Comparison: ``$eq``, ``$ne``, ``$gt``, ``$gte``, ``$lt``, ``$lte``   - Set: ``$in``, ``$nin``   - Logical: ``$and``, ``$or``, ``$not``
  */
 export const TagConstraintsSchema = z.object({
-  /** Optional override for the tool's parameters schema */
+  /** max_iterations_per_user_message and/or message_wait_timeout_seconds */
   filter: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
   /** Per-table column names to redact from query output. Keyed by table name; values are lists of column names. Columns remain usable in WHERE/JOIN — only the final result values are stripped. */
   hiddenColumns: z.union([z.record(z.string(), z.array(z.string())), z.null()]).optional(),
@@ -702,7 +1011,7 @@ export const ToolActivitySchema = z.object({
   toolId: z.string(),
   toolName: z.string(),
   arguments: z.record(z.string(), z.unknown()),
-  /** Optional override for the tool's parameters schema */
+  /** max_iterations_per_user_message and/or message_wait_timeout_seconds */
   result: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
   timestamp: z.string(),
 });
@@ -712,19 +1021,21 @@ export const ToolActivitySchema = z.object({
  */
 export const ToolCallInfoSchema = z.object({
   toolName: z.union([z.string(), z.null()]),
-  /** Optional override for the tool's parameters schema */
+  /** max_iterations_per_user_message and/or message_wait_timeout_seconds */
   arguments: z.union([z.record(z.string(), z.unknown()), z.null()]),
   sequence: z.union([z.string(), z.null()]),
   timestamp: z.union([z.string(), z.null()]),
 });
 
 /**
- * Access controls for a single tool instance.  Tools can be entirely disabled, or have their parameters constrained to specific values or ranges. Keyed by tool instance name in ``ExecutionPolicy.tools``.  Variable constraints use the same MongoDB-style operators as datasource filters. Plain values are automatically normalized to ``{"$eq": value}`` on construction. All constraints are:   1. Annotated in the tool's parameter schema (visible to the LLM)   2. Validated at execution time (enforced by the platform)  Supported operators:   - Comparison: ``$eq``, ``$ne``, ``$gt``, ``$gte``, ``$lt``, ``$lte``   - Set: ``$in``, ``$nin``   - Logical: ``$and``, ``$or``, ``$not``
+ * Access controls for a single tool instance.  Tools can be entirely disabled, gated behind human approval, or have their parameters constrained to specific values or ranges. Authored as ``McpServerConfig.global`` (applied to every tool the server exposes) or under ``McpServerConfig.tools`` keyed by the server's own tool name. After resolution the same shape sits in ``ExecutionPolicy.resolved_tools`` keyed by tool instance name, which is what enforcement reads.  Variable constraints use the same $-prefixed operators as datasource filters. Plain values are automatically normalized to ``{"$eq": value}`` on construction. All constraints are:   1. Annotated in the tool's parameter schema (visible to the LLM)   2. Validated at execution time (enforced by the platform)  Supported operators:   - Comparison: ``$eq``, ``$ne``, ``$gt``, ``$gte``, ``$lt``, ``$lte``   - Set: ``$in``, ``$nin``   - String: ``$contains``, ``$not_contains``, ``$starts_with``,     ``$ends_with``, ``$matches_regex``, ``$min_length``, ``$max_length``   - Presence: ``$exists``   - Logical: ``$and``, ``$or``, ``$not``
  */
 export const ToolConfigSchema = z.object({
   /** When true, the tool is removed from the agent's toolkit for this session. The agent will not be able to invoke it. */
   disabled: z.union([z.boolean(), z.null()]).optional(),
-  /** Optional override for the tool's parameters schema */
+  /** When true, the tool cannot execute until a human approves the call. Sticky, like 'disabled': a policy can demand approval for a tool the agent spec did not gate, but can never waive approval the spec or another policy already requires. Leaving it unset keeps whatever the tool instance already specifies. */
+  requireApproval: z.union([z.boolean(), z.null()]).optional(),
+  /** max_iterations_per_user_message and/or message_wait_timeout_seconds */
   variables: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
 });
 
@@ -787,6 +1098,21 @@ export const UpdateAgentDefinitionResponseSchema = z.object({
   version: z.string(),
 });
 
+/**
+ * Only the fields sent change.
+ */
+export const UpdateAgentDeploymentRequestSchema = z.object({
+  name: z.union([z.string(), z.null()]).optional(),
+  /** Repoint the deployment to this version. */
+  versionId: z.union([z.string(), z.null()]).optional(),
+  description: z.union([z.string(), z.null()]).optional(),
+  sessionDefaults: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
+  executionPolicyIds: z.union([z.array(z.string()), z.null()]).optional(),
+  executionPolicy: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
+  enabled: z.union([z.boolean(), z.null()]).optional(),
+  changeNote: z.union([z.string(), z.null()]).optional(),
+});
+
 export const UpdateArtifactSchemaResponseSchema = z.object({
   id: z.string(),
   version: z.string(),
@@ -799,29 +1125,50 @@ export const UpdateBatchDefinitionResponseSchema = z.object({
   id: z.string(),
   catalogUrn: z.string(),
   version: z.string(),
+  /** Unified mode: id of the extract agent version the new definition pins (a new version only when artifact_urn or guidance_prompt changed); null for other modes. */
+  extractAgentId: z.union([z.string(), z.null()]).optional(),
+  /** Unified mode: id of the transform agent version the new definition pins (a new version only when artifact_urn or guidance_prompt changed); null for other modes. */
+  transformAgentId: z.union([z.string(), z.null()]).optional(),
+  /** Non-blocking warnings about the new definition. Any mode: concurrency is above the organization's batch concurrency limit (the batch will run at most that many items at once). Unified mode also: the output datasource is the input datasource, or the target artifact is already a list. */
+  warnings: z.union([z.array(z.string()), z.null()]).optional(),
 });
 
 /**
- * Runtime-only patch fields. Identity, definition link, and overrides are immutable.
+ * What happened to one file of an upload.
  */
-export const UpdateBatchExecutionRequestSchema = z.object({
-  /** Execution status */
-  status: z.union([z.string(), z.null()]).optional(),
-  /** Execution end time */
-  endTime: z.union([z.coerce.date(), z.null()]).optional(),
-  /** Total items in batch */
-  totalItems: z.union([z.number().int(), z.null()]).optional(),
-  /** Number of succeeded items */
-  succeeded: z.union([z.number().int(), z.null()]).optional(),
-  /** Number of failed items */
-  failed: z.union([z.number().int(), z.null()]).optional(),
-  /** Output datasource ID */
-  outputDatasourceId: z.union([z.string(), z.null()]).optional(),
-  /** Per-item results */
-  items: z.union([z.array(z.record(z.string(), z.unknown())), z.null()]).optional(),
-  /** Overall error message */
+export const UploadFileResultSchema = z.object({
+  /** Name of the file as it was uploaded */
+  filename: z.string(),
+  /** `pending`, `processing`, `completed` or `failed`. An open set */
+  status: z.string(),
+  /** Why the file was not stored, when it failed */
   error: z.union([z.string(), z.null()]).optional(),
-  additionalProperties: z.record(z.string(), z.unknown()).optional(),
+  /** Size of the file in bytes */
+  size: z.union([z.number().int(), z.null()]).optional(),
+  /** ISO 8601 timestamp when the file finished */
+  completedAt: z.union([z.string(), z.null()]).optional(),
+});
+
+/**
+ * One past upload to a datasource.
+ */
+export const UploadSummarySchema = z.object({
+  /** Identifier of the upload — read its per-file results at GET /datasources/{id}/uploads/{upload_id} */
+  uploadId: z.string(),
+  /** `pending`, `processing`, `completed`, `failed` or `cancelled`. An open set */
+  status: z.string(),
+  /** ISO 8601 timestamp when the upload started */
+  createdAt: z.union([z.string(), z.null()]).optional(),
+  /** ISO 8601 timestamp when the upload finished */
+  completedAt: z.union([z.string(), z.null()]).optional(),
+  /** Files in the upload */
+  totalFiles: z.union([z.number().int(), z.null()]).optional(),
+  /** Files of the upload that were processed */
+  processedFiles: z.union([z.number().int(), z.null()]).optional(),
+  /** Total size of the upload in bytes */
+  totalBytes: z.union([z.number().int(), z.null()]).optional(),
+  /** Why the upload as a whole failed, when it did */
+  error: z.union([z.string(), z.null()]).optional(),
 });
 
 export const ValidationErrorSchema = z.object({
@@ -868,6 +1215,14 @@ export const ToolResultEventSchema = z.object({
  * A server-sent event containing an incremental response from the agent
  */
 export const PartialResponseEventSchema = z.object({
+  event: z.string(),
+  data: z.string(),
+});
+
+/**
+ * A server-sent event carrying an incremental raw JSON string fragment of the agent's response. Concatenate `data.content` across events in sequence order to rebuild the full JSON payload (the same object delivered whole in the terminal completion event).
+ */
+export const PartialDeltaJsonEventSchema = z.object({
   event: z.string(),
   data: z.string(),
 });
@@ -1004,6 +1359,11 @@ export const DeleteDatasourceResponseSchema = z.object({
 });
 
 /**
+ * How urgently a datasource's files are parsed. Low priority yields to standard work.
+ */
+export const ParsePrioritySchema = z.enum(["standard", "low"]);
+
+/**
  * An allowed domain for a web-crawl datasource, with include/exclude URL patterns.
  */
 export const WebDomainSchema = z.object({
@@ -1013,6 +1373,29 @@ export const WebDomainSchema = z.object({
   includePattern: z.string(),
   /** Regex URL pattern to exclude */
   excludePattern: z.string().optional(),
+});
+
+/**
+ * Runtime-only patch fields. Removed from the API with updateExecutionById.
+ */
+export const UpdateBatchExecutionRequestSchema = z.object({
+  /** Execution status */
+  status: z.union([z.string(), z.null()]).optional(),
+  /** Execution end time */
+  endTime: z.union([z.coerce.date(), z.null()]).optional(),
+  /** Total items in batch */
+  totalItems: z.union([z.number().int(), z.null()]).optional(),
+  /** Number of succeeded items */
+  succeeded: z.union([z.number().int(), z.null()]).optional(),
+  /** Number of failed items */
+  failed: z.union([z.number().int(), z.null()]).optional(),
+  /** Output datasource ID */
+  outputDatasourceId: z.union([z.string(), z.null()]).optional(),
+  /** Per-item results */
+  items: z.union([z.array(z.record(z.string(), z.unknown())), z.null()]).optional(),
+  /** Overall error message */
+  error: z.union([z.string(), z.null()]).optional(),
+  additionalProperties: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const BodyUploadContentSchema = z.object({
@@ -1078,6 +1461,14 @@ export const BodySubmitDocumentTransformSchema = z.object({
   timeoutSeconds: z.number().int().optional(),
 });
 
+export const AgentDeploymentsResponseSchema = z.object({
+  data: z.array(AgentDeploymentSchema),
+});
+
+export const AgentDeploymentHistoryResponseSchema = z.object({
+  data: z.array(AgentDeploymentChangeSchema),
+});
+
 /**
  * A confidence scoring job record with metadata and scores only.
  */
@@ -1103,11 +1494,39 @@ export const AgentListResponseSchema = z.object({
   limit: z.union([z.number().int(), z.null()]).optional(),
 });
 
+export const AgentVersionHistoryResponseSchema = z.object({
+  data: z.array(AgentVersionChangeSchema),
+});
+
 export const AgentVersionListResponseSchema = z.object({
   data: z.array(AgentVersionSummarySchema),
   total: z.number().int(),
   offset: z.number().int(),
   limit: z.union([z.number().int(), z.null()]).optional(),
+});
+
+/**
+ * A named, reusable settings bundle under an integration.
+ */
+export const ConfigResponseSchema = z.object({
+  /** Config id — pass as `config_id` when creating a datasource */
+  id: z.string(),
+  /** Integration this config belongs to */
+  integrationId: z.string(),
+  /** Label for this settings bundle */
+  name: z.string(),
+  /** What this config is for */
+  description: z.union([z.string(), z.null()]).optional(),
+  /** Non-secret settings */
+  config: z.record(z.string(), z.unknown()).optional(),
+  /** Streams allowed for datasources built on this config — null means unrestricted */
+  streams: z.union([z.array(AllowedStreamSchema), z.null()]).optional(),
+  /** Whether this is the integration's default config */
+  isDefault: z.boolean().optional(),
+  /** Projects granted access to this config — empty means org-wide */
+  projects: z.array(z.string()).optional(),
+  createdAt: z.union([z.coerce.date(), z.null()]).optional(),
+  updatedAt: z.union([z.coerce.date(), z.null()]).optional(),
 });
 
 /**
@@ -1143,42 +1562,12 @@ export const UpdateAgentArtifactRequestSchema = z.object({
   description: z.union([z.string(), z.null()]).optional(),
   /** Whether agent must produce this artifact */
   required: z.union([z.boolean(), z.null()]).optional(),
-  /** Optional override for the tool's parameters schema */
+  /** max_iterations_per_user_message and/or message_wait_timeout_seconds */
   schemaDef: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
   /** Maximum artifact size in bytes */
   maxSizeBytes: z.union([z.number().int(), z.null()]).optional(),
   /** Storage strategy */
   storageStrategy: z.union([ArtifactStorageStrategySchema, z.null()]).optional(),
-});
-
-/**
- * Response shape for a single batch execution. The legacy `batch_spec_json` / `agent_spec_json` / `agent_urn` / `input_datasource_id` fields are kept for client compatibility (DEL-1376 §5.5) — they are reconstructed from the linked BatchDefinition by the router, not stored on the execution row.
- */
-export const BatchExecutionResponseSchema = z.object({
-  /** Execution ID — also the Temporal workflow ID for direct queries */
-  id: z.string(),
-  /** FK to the BatchDefinition this execution ran against */
-  batchDefinitionId: z.string(),
-  customerId: z.string(),
-  projectId: z.string(),
-  agentUrn: z.union([z.string(), z.null()]).optional(),
-  /** Optional override for the tool's parameters schema */
-  batchSpecJson: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
-  agentSpecJson: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
-  inputDatasourceId: z.union([z.string(), z.null()]).optional(),
-  outputDatasourceId: z.union([z.string(), z.null()]).optional(),
-  /** Optional override for the tool's parameters schema */
-  inputOverrides: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
-  totalItems: z.union([z.number().int(), z.null()]).optional(),
-  succeeded: z.union([z.number().int(), z.null()]).optional(),
-  failed: z.union([z.number().int(), z.null()]).optional(),
-  startTime: z.coerce.date(),
-  endTime: z.union([z.coerce.date(), z.null()]).optional(),
-  status: z.string(),
-  /** Overall error message */
-  error: z.union([z.string(), z.null()]).optional(),
-  /** Per-item results (populated on completion by status callback) */
-  items: z.union([z.array(BatchItemResultSchema), z.null()]).optional(),
 });
 
 export const TableCellSchema = z.object({
@@ -1188,6 +1577,35 @@ export const TableCellSchema = z.object({
   rowSpan: z.number().int().optional(),
   colSpan: z.number().int().optional(),
   bbox: z.union([BoundingBoxSchema, z.null()]).optional(),
+});
+
+/**
+ * One numbered source of an answer. Fields the agent did not record are absent, not null.
+ */
+export const CitationSchema = z.object({
+  /** The number the answer text uses: `[n]` */
+  n: z.number().int(),
+  /** `document` or `table` (a data query). An open set. */
+  kind: z.string(),
+  title: z.union([z.string(), z.null()]).optional(),
+  url: z.union([z.string(), z.null()]).optional(),
+  /** The cited passage, or for a table the rows' summary */
+  snippet: z.union([z.string(), z.null()]).optional(),
+  datasourceId: z.union([z.string(), z.null()]).optional(),
+  dataElementId: z.union([z.string(), z.null()]).optional(),
+  originalFilename: z.union([z.string(), z.null()]).optional(),
+  pageNumber: z.union([z.number().int(), z.null()]).optional(),
+  sectionHeadings: z.union([z.array(z.string()), z.null()]).optional(),
+  relevanceScore: z.union([z.number(), z.null()]).optional(),
+  toolName: z.union([z.string(), z.null()]).optional(),
+  /** The cited chunk of the document */
+  chunkId: z.union([z.string(), z.null()]).optional(),
+  /** Element types in the chunk, such as text or table */
+  itemLabels: z.union([z.array(z.string()), z.null()]).optional(),
+  /** Where the chunk is on its pages */
+  regions: z.union([z.array(CitationRegionSchema), z.null()]).optional(),
+  /** The tables a data query read */
+  tables: z.union([z.array(z.string()), z.null()]).optional(),
 });
 
 /**
@@ -1235,6 +1653,29 @@ export const FileParseEntrySchema = z.object({
   parseComplete: z.union([FileParseCompleteInfoSchema, z.null()]),
 });
 
+export const BodySendRunSchema = z.object({
+  userMessage: z.union([z.string(), z.null()]).optional(),
+  timeoutSeconds: z.union([z.number().int(), z.null()]).optional(),
+  includeThinking: z.union([z.boolean(), z.null()]).optional(),
+  includeToolActivity: z.union([z.boolean(), z.null()]).optional(),
+  pages: z.union([z.array(z.string()), z.null()]).optional(),
+  files: z.union([z.array(z.instanceof(Uint8Array)), z.null()]).optional(),
+  /** Opt-in extras; repeat the field for more than one. `outputs`: `run` adds `outputs` (the answer with its citations, its turn and its scores) to its reply, and `run/stream` sends one `citation` event per citation and then one `output` event just before the final `completion`. Without `include`, the reply and the events are exactly as before. */
+  include: z.union([z.array(IncludeOptionSchema), z.null()]).optional(),
+});
+
+export const BodySendRunStreamSchema = z.object({
+  userMessage: z.union([z.string(), z.null()]).optional(),
+  timeoutSeconds: z.union([z.number().int(), z.null()]).optional(),
+  includeThinking: z.union([z.boolean(), z.null()]).optional(),
+  includeToolActivity: z.union([z.boolean(), z.null()]).optional(),
+  streamDeltas: z.boolean().optional(),
+  pages: z.union([z.array(z.string()), z.null()]).optional(),
+  files: z.union([z.array(z.instanceof(Uint8Array)), z.null()]).optional(),
+  /** Opt-in extras; repeat the field for more than one. `outputs`: `run` adds `outputs` (the answer with its citations, its turn and its scores) to its reply, and `run/stream` sends one `citation` event per citation and then one `output` event just before the final `completion`. Without `include`, the reply and the events are exactly as before. */
+  include: z.union([z.array(IncludeOptionSchema), z.null()]).optional(),
+});
+
 /**
  * File counts broken down by ingest method for the latest run.
  */
@@ -1245,6 +1686,30 @@ export const IngestCountsResponseSchema = z.object({
   tag: z.union([IngestMethodCountsResponseSchema, z.null()]).optional(),
   /** Counts for the reference-graph ingest method */
   refGraph: z.union([IngestMethodCountsResponseSchema, z.null()]).optional(),
+});
+
+/**
+ * A datasource's ingest runs, newest first.
+ */
+export const IngestRunListResponseSchema = z.object({
+  /** Page of ingest runs */
+  items: z.array(IngestRunSchema),
+  /** Pass to the next request as `cursor` to fetch the next page. Null when there are no more pages */
+  nextCursor: z.union([z.string(), z.null()]).optional(),
+  /** True if more pages are available */
+  hasNext: z.boolean().optional(),
+});
+
+/**
+ * The files one ingest run recorded.
+ */
+export const IngestRunFilesResponseSchema = z.object({
+  /** ID of the datasource */
+  datasourceId: z.string(),
+  /** Identifier of the run */
+  runId: z.string(),
+  /** Files the run recorded, newest first. Empty for a run this datasource does not have */
+  items: z.array(IngestRunFileSchema),
 });
 
 /**
@@ -1261,6 +1726,69 @@ export const IngestStatusResponseSchema = z.object({
   completedAt: z.union([z.string(), z.null()]).optional(),
   /** Per-method progress and counts for this run */
   methods: z.array(IngestMethodSummarySchema).optional(),
+  /** How the run ended, once it has: `succeeded`, `completed_with_errors` (it finished but some files or steps failed) or `failed` (it stopped). Null while it runs */
+  outcome: z.union([z.string(), z.null()]).optional(),
+  /** Why the run stopped, when `outcome` is `failed` */
+  failure: z.union([IngestRunFailureSchema, z.null()]).optional(),
+  /** Files the run processed, succeeded and failed, once it has finished */
+  summary: z.union([IngestRunSummarySchema, z.null()]).optional(),
+  /** True when more ingest work is waiting to run after this one, such as an upload that arrived while it ran */
+  queued: z.union([z.boolean(), z.null()]).optional(),
+});
+
+/**
+ * Datasource connection configuration. Omit it entirely for a file-upload datasource.
+
+'integration' is the one type for every integration-backed source (databases, SaaS apps, web crawls and so on).
+Which connector it uses comes from the integration itself, so the set of sources is not fixed here.
+'cloud_storage' is the older direct bucket connection and takes no credentials.
+ */
+export const ConnectorConfigSchema = z.object({
+  /** Connector type — 'integration' → set `integration` (the integration decides the source); 'cloud_storage' → set `cloud_storage` */
+  type: z.enum(["cloud_storage", "integration"]),
+  /** Direct bucket connection without credentials — prefer an integration for private buckets */
+  cloudStorage: z.union([CloudStorageConnectorSchema, z.null()]).optional(),
+  integration: z.union([IntegrationConnectorSchema, z.null()]).optional(),
+});
+
+/**
+ * Execution totals over every item, succeeded and failed.
+ */
+export const IssueCountsSchema = z.object({
+  /** Per severity ('info', 'warning', 'error'). */
+  bySeverity: z.union([z.record(z.string(), IssueCountSchema), z.null()]).optional(),
+  /** Per category. */
+  byCategory: z.union([z.record(z.string(), IssueCountSchema), z.null()]).optional(),
+  /** Per issue code. */
+  byCode: z.union([z.record(z.string(), IssueCountSchema), z.null()]).optional(),
+});
+
+/**
+ * One thing worth reporting about an item: a failure, a problem that was tolerated, or a fact.
+ */
+export const BatchItemIssueSchema = z.object({
+  /** What happened, e.g. 'required_value_missing'. Each code has a fixed severity and category; see BATCH_DEFINITION_API.md, 'Issues', for the list. */
+  code: z.string(),
+  /** 'error': something failed or was lost. 'warning': the output may be incomplete or questionable. 'info': a fact with no quality impact. Fixed per code; a definition setting never changes it. */
+  severity: IssueSeveritySchema,
+  /** The kind of problem, for filtering. */
+  category: IssueCategorySchema,
+  /** Whether this issue failed its unit (the item, or the sheet). Decided by the setting named in decided_by, or fixed for the code when decided_by is null. */
+  fatal: z.boolean(),
+  /** Whether running the unit again could give a different result. False only when the cause was proven to lie in the input or in the configuration. A setting never changes it. */
+  retryable: z.boolean(),
+  /** The definition setting that made the issue fatal or not (e.g. 'fail_item_on_sub_item_error'). Null when no setting governs it. */
+  decidedBy: z.union([z.string(), z.null()]).optional(),
+  /** Where the issue happened. */
+  scope: z.union([IssueScopeSchema, z.null()]).optional(),
+  /** A self-contained, human-readable explanation. Never contains cell values. */
+  message: z.string(),
+  /** How many occurrences this issue stands for (e.g. rows). */
+  count: z.union([z.number().int(), z.null()]).optional(),
+  /** The attempt of the unit that produced the issue: 1 for the first, 2 for the first retry. */
+  attempt: z.union([z.number().int(), z.null()]).optional(),
+  /** Code-specific data, documented per code. Not needed to sort, filter or flag issues. */
+  details: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
 });
 
 /**
@@ -1311,6 +1839,15 @@ export const MetadataModelCatalogEntrySchema = z.object({
   fields: z.array(MetadataFieldSchema),
 });
 
+export const TurnScoreJobSchema = z.object({
+  jobId: z.union([z.string(), z.null()]).optional(),
+  module: z.union([z.string(), z.null()]).optional(),
+  /** `submitted`, `in_progress`, `completed`, `failed` or `not_run` */
+  status: z.union([z.string(), z.null()]).optional(),
+  score: z.union([ScoreValueSchema, z.null()]).optional(),
+  explanation: z.union([z.string(), z.null()]).optional(),
+});
+
 export const SessionMessagesResponseSchema = z.object({
   agentId: z.union([z.string(), z.null()]).optional(),
   agentName: z.union([z.string(), z.null()]).optional(),
@@ -1326,14 +1863,23 @@ export const SessionListResponseSchema = z.object({
 });
 
 /**
- * The structured chat response.
+ * A source/citation in the response.  Every field except ``title`` is optional so that completions produced by agent platform versions that do not emit the newer provenance fields (``datasource_id``, ``original_filename``, ``page_number``, ``section_headings``, ``tool_name``, and DEL-1848's ``chunk_id``, ``item_labels``, ``regions``, ``tables``) still validate.
  */
-export const ChatResponseSchema = z.object({
-  message: z.union([z.string(), z.null()]).optional(),
-  sources: z.union([z.array(SourceSchema), z.null()]).optional(),
-  followUpQuestions: z.union([z.array(z.string()), z.null()]).optional(),
-  callToActions: z.union([z.array(CallToActionSchema), z.null()]).optional(),
-  artifacts: z.union([z.array(ArtifactSchema), z.null()]).optional(),
+export const SourceSchema = z.object({
+  title: z.string(),
+  url: z.union([z.string(), z.null()]).optional(),
+  snippet: z.union([z.string(), z.null()]).optional(),
+  dataElementId: z.union([z.string(), z.null()]).optional(),
+  datasourceId: z.union([z.string(), z.null()]).optional(),
+  originalFilename: z.union([z.string(), z.null()]).optional(),
+  pageNumber: z.union([z.number().int(), z.null()]).optional(),
+  sectionHeadings: z.union([z.array(z.string()), z.null()]).optional(),
+  relevanceScore: z.union([z.number(), z.number().int(), z.null()]).optional(),
+  toolName: z.union([z.string(), z.null()]).optional(),
+  chunkId: z.union([z.string(), z.null()]).optional(),
+  itemLabels: z.union([z.array(z.string()), z.null()]).optional(),
+  regions: z.union([z.array(SourceRegionSchema), z.null()]).optional(),
+  tables: z.union([z.array(z.string()), z.null()]).optional(),
 });
 
 /**
@@ -1389,6 +1935,16 @@ export const UpdateTagTablesRequestSchema = z.object({
 });
 
 /**
+ * Server-wide access controls for one MCP spec entry.  A ``type: mcp`` spec entry expands at load time into one tool per tool discovered from the virtual server, and the catalog lives in the gateway rather than in any policy. Repeating a constraint per tool therefore cannot cover a tool the server adds later, which fails open. ``global`` applies to whatever the server exposes, including tools nobody has seen yet.  Keyed by the spec entry name in ``ExecutionPolicy.mcp_servers``, which is also the prefix on each instance's tool name.  ``tools`` holds per-tool entries keyed by the server's own tool name, unprefixed (``atlassian-search``, not ``atlassian__atlassian-search``), since the section already scopes them to this server. There is no top-level ``tools`` section on the policy: every tool is addressed under whatever provides it, so there is one place to look.  ``global`` composes with a per-tool entry the same way two policies do: ``$and`` on a shared parameter, union across parameters, ``disabled`` sticky. It can only narrow, never relax.  Constraints must be flat: a parameter name mapped to an operator spec. Document-level ``$and``/``$or``/``$not`` span parameters and cannot be expanded per tool without changing meaning on tools that lack one of them, so they are rejected. See ``validate_execution_policy``.
+ */
+export const McpServerConfigSchema = z.object({
+  /** Constraints applied to every tool this server exposes, as if written on each one individually. */
+  global: z.union([ToolConfigSchema, z.null()]).optional(),
+  /** Per-tool access controls, keyed by the tool's own name as the server reports it (unprefixed). Composed with 'global' via $and on a shared parameter. */
+  tools: z.union([z.record(z.string(), ToolConfigSchema), z.null()]).optional(),
+});
+
+/**
  * ToolActivityEntry
  */
 export const ToolActivityEntrySchema = z.object({
@@ -1413,6 +1969,44 @@ export const ScoreSummarySchema = z.object({
   jobIds: z.union([z.array(z.string()), z.null()]).optional(),
   /** Per-turn score breakdowns, ordered by turn number ascending with null-turn last. */
   turns: z.union([z.array(TurnSummarySchema), z.null()]).optional(),
+});
+
+/**
+ * An upload and the result of each of its files.
+ */
+export const UploadStatusResponseSchema = z.object({
+  /** Identifier of the upload */
+  uploadId: z.string(),
+  /** ID of the datasource the files were uploaded to */
+  datasourceId: z.string(),
+  /** `pending`, `processing`, `completed`, `failed` or `cancelled`. An open set */
+  status: z.string(),
+  /** True once the upload has finished, whatever its outcome */
+  isComplete: z.boolean().optional(),
+  /** ISO 8601 timestamp when the upload started */
+  createdAt: z.union([z.string(), z.null()]).optional(),
+  /** ISO 8601 timestamp when the upload finished */
+  completedAt: z.union([z.string(), z.null()]).optional(),
+  /** Files in the upload */
+  totalFiles: z.union([z.number().int(), z.null()]).optional(),
+  /** Files of the upload that have been stored */
+  filesComplete: z.union([z.number().int(), z.null()]).optional(),
+  /** Why the upload as a whole failed, when it did */
+  error: z.union([z.string(), z.null()]).optional(),
+  /** Each file of the upload and its result */
+  files: z.array(UploadFileResultSchema).optional(),
+  /** The files that were not stored, with the reason */
+  failedFiles: z.array(FailedFileSchema).optional(),
+});
+
+/**
+ * A datasource's past uploads, newest first.
+ */
+export const UploadHistoryResponseSchema = z.object({
+  /** ID of the datasource */
+  datasourceId: z.string(),
+  /** Past uploads, newest first, up to `limit` */
+  items: z.array(UploadSummarySchema),
 });
 
 export const HttpValidationErrorSchema = z.object({
@@ -1469,6 +2063,10 @@ export const FileUploadSyncResponseSchema = z.object({
   continuationToken: z.union([z.string(), z.null()]).optional(),
   /** URL to poll for ingest status. Only set when `trigger_ingest=true` was supplied */
   ingestUrl: z.union([z.string(), z.null()]).optional(),
+  /** Identifier of this upload — read its per-file results again at GET /datasources/{id}/uploads/{upload_id} */
+  uploadId: z.union([z.string(), z.null()]).optional(),
+  /** Files of this upload that were not stored, with the reason. Empty when every file was stored */
+  failedFiles: z.union([z.array(FailedFileSchema), z.null()]).optional(),
 });
 
 /**
@@ -1494,11 +2092,31 @@ export const WebCrawlConnectorSchema = z.object({
 });
 
 /**
- * Response model for listing batch executions.
+ * An integration. Never includes credentials.
  */
-export const GetBatchExecutionsResponseSchema = z.object({
-  data: z.array(BatchExecutionResponseSchema),
-  pagination: PaginationMetaSchema,
+export const IntegrationResponseSchema = z.object({
+  /** Integration id — pass as `integration_id` when creating a datasource */
+  id: z.string(),
+  /** Connector type id */
+  typeId: z.string(),
+  /** Label for this integration */
+  name: z.string(),
+  /** What this integration is used for */
+  description: z.union([z.string(), z.null()]).optional(),
+  /** Display name of the connector this integration uses. Null if its connector type is unavailable */
+  connectorName: z.union([z.string(), z.null()]).optional(),
+  /** Category of the connector (Database, API, File Storage, Web, Destination, MCP). Null if its connector type is unavailable */
+  group: z.union([z.string(), z.null()]).optional(),
+  /** Whether a datasource can be created on this integration. False for MCP and destination connectors */
+  canBackDatasource: z.boolean(),
+  /** Connection state, e.g. active, needs_reconnect, pending_authorization. Reconnect in the Meibel app before creating a datasource on one that needs it */
+  syncStatus: z.union([z.string(), z.null()]).optional(),
+  /** Id of the integration's default config, created with the integration. Used when a datasource is created without a `config_id` */
+  configId: z.union([z.string(), z.null()]).optional(),
+  /** This integration's configs, limited to those visible to the request's project. Pick one for `config_id` when creating a datasource */
+  configs: z.array(ConfigResponseSchema).optional(),
+  createdAt: z.union([z.coerce.date(), z.null()]).optional(),
+  updatedAt: z.union([z.coerce.date(), z.null()]).optional(),
 });
 
 export const TableSchema = z.object({
@@ -1506,6 +2124,25 @@ export const TableSchema = z.object({
   rows: z.number().int(),
   cols: z.number().int(),
   bbox: z.union([BoundingBoxSchema, z.null()]).optional(),
+});
+
+export const RunOutputSchema = z.object({
+  ref: OutputRefSchema,
+  /** The answer; citations are marked `[n]` */
+  text: z.string(),
+  /** In number order */
+  citations: z.array(CitationSchema).optional(),
+  signalId: z.string(),
+  turn: z.number().int(),
+  scores: RunOutputScoresSchema,
+});
+
+export const SessionOutputSchema = z.object({
+  ref: OutputRefSchema,
+  /** The answer; citations are marked `[n]` */
+  text: z.string(),
+  /** In number order */
+  citations: z.array(CitationSchema).optional(),
 });
 
 export const DeepTransformJobListSchema = z.object({
@@ -1525,6 +2162,38 @@ export const ArtifactSchemaListResponseSchema = z.object({
 });
 
 /**
+ * Per-item result from the Temporal workflow.
+ */
+export const BatchItemResultSchema = z.object({
+  inputDataElementId: z.string(),
+  filename: z.string(),
+  status: z.string(),
+  /** DEL-1891: the input data element's path relative to the input datasource's root (e.g. 'folderA/spec.pdf'; an archive member 'folderA/thread.eml/quote.pdf'), set by the worker from DEL-1891 on. `filename` stays the display name. Absent (null) for items from older runs, whose filenames were unique within the run. */
+  sourcePath: z.union([z.string(), z.null()]).optional(),
+  error: z.union([z.string(), z.null()]).optional(),
+  /** Deprecated, always null since ARS 0.0.111 (DEL-1835): use the code of the item's fatal issue in `issues`. Unified runs only ever had it (DEL-1827, 'process_failed' / 'no_records_extracted' / 'empty_input'); ARS still accepts it from an older worker but no longer returns it. */
+  errorReason: z.union([z.string(), z.null()]).optional(),
+  outputArtifacts: z.union([z.array(z.union([z.record(z.string(), z.unknown()), z.null()])), z.null()]).optional(),
+  attempts: z.union([z.number().int(), z.null()]).optional(),
+  /** Deprecated (unified runs): use `issues`. On unified runs this list is derived from `issues` and will be removed for unified runs once `issues` is complete; 'extract' / 'transform' runs keep it unchanged. Non-fatal findings about the item; a succeeded item can carry them. Each is an object with a 'code' and a 'category' to filter on, plus code-specific keys. On unified runs a 'severity' key is not returned (since ARS 0.0.111; use issues[].severity); warnings of other modes never had one. Category 'input' (unified mode, DEL-1827): 'empty_input' (the input, or a sheet of it, is blank; artifact, filenames) and 'hidden_sub_items_skipped' (hidden or very-hidden sheets of the workbook were skipped because the definition's skip_hidden_sub_items is true; artifact, filename = the workbook, sheets = the skipped sheet names). Category 'output_quality' (unified mode, DEL-1819): 'empty_output' (the run was clean but yielded no records, or every field of every record empty; artifacts, filenames), 'mostly_empty_record' (records with at least 80% of their fields empty; artifact, filename, message, records, fields, mostly_empty_records = 0-based indices (first 20), mostly_empty_record_count) and 'mostly_empty_output' (at least half of the records are mostly empty; artifact, filename, message, records, fields, empty_values, empty_fields, mostly_empty_record_count), and (DEL-1834) 'sub_item_failed' (a sheet failed and the definition's fail_item_on_sub_item_error is false, so the other sheets were kept; artifact, filename, sheet, message, retryable) and 'source_missing_required_values' (rows whose source has no value for a required field were left out because the definition's fail_on_source_missing_required_values is false; structured inputs only; the full list is in a '.skipped.json' file next to the output). Category 'schema_mismatch': 'unrecognized_artifact_key' (keys, declared_empty), 'unrecognized_nested_field' (paths, total), 'missing_required_artifact'. Category 'serialization': 'artifact_serialization_failed'. Category 'grounding': 'bbox_extraction_failed' (artifact). Unknown codes have category 'other'. Warnings stored before 0.0.107 have no category. Empty when there are none. */
+  warnings: z.union([z.array(z.union([z.record(z.string(), z.unknown()), z.null()])), z.null()]).optional(),
+  /** Unified mode (DEL-1835): every error, warning and info about the item, succeeded or failed, as one typed list. Each issue has a code, a severity ('info' / 'warning' / 'error', fixed per code), a category, whether it was fatal (failed its unit: the item or a sheet), whether it is retryable, the setting that decided fatal (decided_by), where it happened (scope), a self-contained message, a count, the attempt that produced it, and code-specific details. The item's status and error are derived from its issues. Null for 'extract' / 'transform' runs and for items reported by a worker from before DEL-1835. */
+  issues: z.union([z.array(BatchItemIssueSchema), z.null()]).optional(),
+  /** Unified mode (DEL-1836): the item's overall time limit in seconds, computed by the worker as attempt_timeout_seconds x units x (1 + retry_limit) plus a margin, where units is 1 for a single file and the number of data sheets for a workbook. A ceiling, not an expected runtime (a UI can show "may take up to N"). Null for 'extract' / 'transform' runs and for items reported by a worker from before DEL-1836. */
+  timeoutSeconds: z.union([z.number().int(), z.null()]).optional(),
+  /** When the batch listed the item (every item, skipped included). ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null for items from before DEL-1878. */
+  queuedAt: z.union([z.string(), z.null()]).optional(),
+  /** When the item's first attempt started. ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null if it never ran, or for items from before DEL-1878. */
+  startedAt: z.union([z.string(), z.null()]).optional(),
+  /** When the item reached its final state (succeeded, failed, cancelled or skipped). ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null for items from before DEL-1878. */
+  finishedAt: z.union([z.string(), z.null()]).optional(),
+  /** When the item entered its current state. A stored item is final, so this is its finished_at when the worker did not report state_changed_at. ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null for items from before DEL-1878. */
+  stateChangedAt: z.union([z.string(), z.null()]).optional(),
+  /** One entry per attempt: {attempt, started_at, ended_at} (ended_at null while it runs). Timestamps: ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null for items from before DEL-1878. */
+  attemptTimes: z.union([z.array(BatchItemAttemptTimeSchema), z.null()]).optional(),
+});
+
+/**
  * LegacyBatchSpecJson
  */
 export const LegacyBatchSpecJsonSchema = z.object({
@@ -1537,6 +2206,22 @@ export const LegacyBatchSpecJsonSchema = z.object({
   output: z.union([LegacyBatchOutputConfigSchema, z.null()]).optional(),
   execution: z.union([LegacyBatchExecutionParamsSchema, z.null()]).optional(),
   additionalProperties: z.record(z.string(), z.unknown()).optional(),
+});
+
+/**
+ * Body for creating a new datasource.
+ */
+export const CreateDatasourceRequestSchema = z.object({
+  /** Human-readable datasource name */
+  name: z.string(),
+  /** What this datasource contains */
+  description: z.string().optional(),
+  /** Connection configuration — omit for file-upload datasources */
+  connector: z.union([ConnectorConfigSchema, z.null()]).optional(),
+  /** Optional metadata extraction config to apply after creation */
+  metadataConfig: z.union([MetadataConfigRequestSchema, z.null()]).optional(),
+  /** Parse priority for this datasource's ingests. Defaults to 'standard' */
+  parsePriority: z.union([ParsePrioritySchema, z.null()]).optional(),
 });
 
 /**
@@ -1570,46 +2255,82 @@ export const ListMetadataModelCatalogResponseSchema = z.object({
 });
 
 /**
- * Response from the non-streaming chat endpoint.
+ * The turn's confidence-scoring jobs. They score every model step of the turn, not only the answer.
  */
-export const ChatMessageResponseSchema = z.object({
-  /** Unique ID for this message exchange */
-  signalId: z.string(),
-  /** The structured response */
-  response: ChatResponseSchema,
-  /** The assistant response in text-format */
-  assistantResponse: z.string(),
-  /** Tool calls made during response generation */
-  toolActivity: z.union([z.array(ToolActivitySchema), z.null()]).optional(),
-  /** LLM thinking/reasoning content */
-  thinking: z.union([z.string(), z.null()]).optional(),
-  /** Token usage statistics */
-  tokenUsage: z.union([z.record(z.string(), z.number().int()), z.null()]).optional(),
+export const TurnScoresSchema = z.object({
+  /** `not_configured` (the agent has no confidence scoring), `pending` (scores are still coming), `complete` (every job has ended; each keeps its own status) or `unavailable` (the scoring service did not answer; retry). */
+  state: z.string(),
+  /** What the jobs score: `turn` */
+  covers: z.string().optional(),
+  jobs: z.array(TurnScoreJobSchema).optional(),
 });
 
 /**
- * Session-level access constraints (hardrails) for data and tools.  Controls what data an agent session can access and what tools it can use. Constraints are enforced by the platform at runtime — the agent cannot bypass them.  Multiple policies can be composed: stored policies (by ID) and/or an inline policy are structurally merged. Overlapping datasource or tool entries are combined with ``$and`` (intersection semantics).  All filter fields use MongoDB-style constraint operators. Plain values are automatically normalized to ``{"$eq": value}``.
+ * The structured chat response.
+ */
+export const ChatResponseSchema = z.object({
+  message: z.union([z.string(), z.null()]).optional(),
+  sources: z.union([z.array(SourceSchema), z.null()]).optional(),
+  followUpQuestions: z.union([z.array(z.string()), z.null()]).optional(),
+  callToActions: z.union([z.array(CallToActionSchema), z.null()]).optional(),
+  artifacts: z.union([z.array(ArtifactSchema), z.null()]).optional(),
+});
+
+/**
+ * Body for updating a datasource. Omit a field to leave it unchanged.
+ */
+export const UpdateDatasourceRequestSchema = z.object({
+  /** Updated datasource name */
+  name: z.union([z.string(), z.null()]).optional(),
+  /** Updated description */
+  description: z.union([z.string(), z.null()]).optional(),
+  /** Updated connection configuration */
+  connector: z.union([ConnectorConfigSchema, z.null()]).optional(),
+  /** Metadata extraction config — if changed, re-extraction triggers automatically */
+  metadataConfig: z.union([MetadataConfigRequestSchema, z.null()]).optional(),
+  /** Table and column descriptions to update (structured datasources only) */
+  tables: z.union([z.array(TableDescriptionUpdateSchema), z.null()]).optional(),
+  /** Parse priority for this datasource's ingests — 'low' or 'standard' */
+  parsePriority: z.union([ParsePrioritySchema, z.null()]).optional(),
+});
+
+/**
+ * Session-level access constraints (hardrails) for data and tools.  Controls what data an agent session can access and what tools it can use. Constraints are enforced by the platform at runtime — the agent cannot bypass them.  The authored document has two sections, ``datasources`` and ``mcp_servers``. Every tool is addressed under whatever provides it: datasource tools under their datasource, everything else under its MCP server. There is no top-level ``tools`` section, and one is rejected rather than ignored: a policy written against the pre-0.5.6 shape must fail loudly instead of loading with no tool constraints.  Multiple policies can be composed: stored policies (by ID) and/or an inline policy are structurally merged. Overlapping datasource, server or tool entries are combined with ``$and`` (intersection semantics).  All filter fields use $-prefixed constraint operators. Plain values are automatically normalized to ``{"$eq": value}``.
  */
 export const ExecutionPolicySchema = z.object({
   /** Per-datasource access controls, keyed by datasource_id. Each entry can disable the datasource entirely or apply TAG/RAG filters to restrict which data is accessible. */
   datasources: z.union([z.record(z.string(), DatasourceViewSchema), z.null()]).optional(),
-  /** Per-tool access controls, keyed by tool instance name. Each entry can disable the tool entirely or constrain its parameters to specific values or ranges. */
+  /** Server-wide access controls for MCP tools, keyed by the spec entry name that provides them. The 'global' entry applies to every tool the server exposes, including tools discovered after the policy was written. Resolved into per-tool entries before enforcement. */
+  mcpServers: z.union([z.record(z.string(), McpServerConfigSchema), z.null()]).optional(),
+  /** @deprecated Removed from the API; ignored and not sent. Per-tool access controls moved to mcp_servers.<server>.tools. */
   tools: z.union([z.record(z.string(), ToolConfigSchema), z.null()]).optional(),
 });
 
 /**
- * AgentExecutionDetailsResponse
+ * A session's details: the agent runner's, with where it ran and who started it. Same name as the
+runner's model, so the public schema keeps its name and only gains fields.
  */
 export const AgentExecutionDetailsResponseSchema = z.object({
   agentId: z.union([z.string(), z.null()]),
   agentName: z.union([z.string(), z.null()]),
   version: z.union([z.string(), z.null()]),
   status: z.string(),
+  isPinned: z.union([z.boolean(), z.null()]).optional(),
   messages: z.array(MessageEntrySchema),
   toolActivity: z.array(ToolActivityEntrySchema),
   tokenUsage: z.array(z.union([z.record(z.string(), z.unknown()), z.null()])),
   fileParsing: z.array(FileParseEntrySchema),
   result: z.array(ArtifactEntrySchema),
+  /** max_iterations_per_user_message and/or message_wait_timeout_seconds */
+  sessionExecutionPolicy: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
+  /** max_iterations_per_user_message and/or message_wait_timeout_seconds */
+  effectiveExecutionPolicy: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
+  /** The agent's permanent id. `agent_id` here is the id of the version the session ran. */
+  permanentAgentId: z.union([z.string(), z.null()]).optional(),
+  /** The deployment the session ran on; null when it ran on none. */
+  deploymentId: z.union([z.string(), z.null()]).optional(),
+  /** The Meibel user id of whoever started the session; null when not recorded. */
+  owner: z.union([z.string(), z.null()]).optional(),
 });
 
 /**
@@ -1658,26 +2379,23 @@ export const ParseTableSchema = z.object({
 });
 
 /**
- * Datasource connection configuration. Exactly one connector type must be set.
- */
-export const ConnectorConfigSchema = z.object({
-  /** Connector type — set the matching config object: 'database' → database, 'cloud_storage' → cloud_storage, 'web_crawl' → web_crawl */
-  type: z.enum(["database", "cloud_storage", "web_crawl"]),
-  database: z.union([DatabaseConnectorSchema, z.null()]).optional(),
-  cloudStorage: z.union([CloudStorageConnectorSchema, z.null()]).optional(),
-  webCrawl: z.union([WebCrawlConnectorSchema, z.null()]).optional(),
-});
-
-/**
  * Public-facing connector summary returned on datasource reads. Strips infra details that
 customers configured on create and don't need echoed back (bucket names, IAM ARNs, regions,
 database hosts, etc.).
  */
 export const ConnectorSummarySchema = z.object({
   /** Connector type */
-  type: z.enum(["database", "cloud_storage", "web_crawl"]),
+  type: z.enum(["database", "cloud_storage", "web_crawl", "integration", "file_upload"]),
   cloudStorage: z.union([CloudStorageConnectorSummarySchema, z.null()]).optional(),
   webCrawl: z.union([WebCrawlConnectorSchema, z.null()]).optional(),
+  integration: z.union([IntegrationConnectorSummarySchema, z.null()]).optional(),
+});
+
+/**
+ * Every integration belonging to the calling customer.
+ */
+export const IntegrationListResponseSchema = z.object({
+  integrations: z.array(IntegrationResponseSchema),
 });
 
 /**
@@ -1696,10 +2414,149 @@ export const DocumentElementSchema = z.object({
 });
 
 /**
+ * One item of a batch execution: its live state and, once an attempt has settled, its full result.
+ */
+export const BatchExecutionItemStateSchema = z.object({
+  /** The input data element */
+  dataElementId: z.union([z.string(), z.null()]).optional(),
+  /** The input file's name */
+  filename: z.union([z.string(), z.null()]).optional(),
+  /** Unified runs: 'extract' or 'transform' */
+  route: z.union([z.string(), z.null()]).optional(),
+  /** queued, running, retrying, succeeded, failed, skipped or cancelled */
+  state: z.union([z.string(), z.null()]).optional(),
+  /** The current (or last) attempt; 0 before the first */
+  attempt: z.union([z.number().int(), z.null()]).optional(),
+  maxAttempts: z.union([z.number().int(), z.null()]).optional(),
+  /** Increases with every state change of the item */
+  version: z.union([z.number().int(), z.null()]).optional(),
+  error: z.union([z.string(), z.null()]).optional(),
+  /** Output artifact names */
+  outputArtifacts: z.array(z.string()).optional(),
+  issueCounts: z.union([z.record(z.string(), z.number().int()), z.null()]).optional(),
+  issues: z.array(z.record(z.string(), z.unknown())).optional(),
+  issuesTruncated: z.union([z.boolean(), z.null()]).optional(),
+  issuesOmitted: z.union([z.number().int(), z.null()]).optional(),
+  queuedAt: z.union([z.string(), z.null()]).optional(),
+  startedAt: z.union([z.string(), z.null()]).optional(),
+  finishedAt: z.union([z.string(), z.null()]).optional(),
+  stateChangedAt: z.union([z.string(), z.null()]).optional(),
+  attemptTimes: z.union([z.array(z.record(z.string(), z.unknown())), z.null()]).optional(),
+  /** The item's full result (outputs, error, warnings, issues, attempts, timestamps), the same shape as a batch execution's items[] used to be. Null while the item has no settled attempt. */
+  result: z.union([BatchItemResultSchema, z.null()]).optional(),
+});
+
+/**
+ * Response shape for a single batch execution. The legacy `batch_spec_json` / `agent_spec_json` / `agent_urn` / `input_datasource_id` fields are kept for client compatibility (DEL-1376 §5.5) — they are reconstructed from the linked BatchDefinition by the router, not stored on the execution row.
+ */
+export const BatchExecutionResponseSchema = z.object({
+  /** Execution ID — also the Temporal workflow ID for direct queries */
+  id: z.string(),
+  /** FK to the BatchDefinition this execution ran against */
+  batchDefinitionId: z.string(),
+  customerId: z.string(),
+  projectId: z.string(),
+  agentUrn: z.union([z.string(), z.null()]).optional(),
+  /** max_iterations_per_user_message and/or message_wait_timeout_seconds */
+  batchSpecJson: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
+  agentSpecJson: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
+  /** Unified mode: catalog URN of the transform agent the definition pins; null for other modes. */
+  transformAgentUrn: z.union([z.string(), z.null()]).optional(),
+  /** max_iterations_per_user_message and/or message_wait_timeout_seconds */
+  transformAgentSpecJson: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
+  inputDatasourceId: z.union([z.string(), z.null()]).optional(),
+  outputDatasourceId: z.union([z.string(), z.null()]).optional(),
+  /** max_iterations_per_user_message and/or message_wait_timeout_seconds */
+  inputOverrides: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
+  totalItems: z.union([z.number().int(), z.null()]).optional(),
+  succeeded: z.union([z.number().int(), z.null()]).optional(),
+  failed: z.union([z.number().int(), z.null()]).optional(),
+  /** Unified mode: items not processed because the unstructured file had no parsed copy yet (item status 'skipped'). Counted in total_items, not in succeeded or failed. Null when the worker did not report it. */
+  skipped: z.union([z.number().int(), z.null()]).optional(),
+  /** Deprecated: use `issue_counts`. Null on unified runs since ARS 0.0.111 (DEL-1835; ARS still accepts it from an older worker but no longer returns it) and always null for 'extract' / 'transform' runs. Was: succeeded items per warning code (DEL-1819). */
+  warningCounts: z.union([z.record(z.string(), z.number().int()), z.null()]).optional(),
+  /** Deprecated: use `issue_counts`. Null on unified runs since ARS 0.0.111 (DEL-1835; ARS still accepts it from an older worker but no longer returns it) and always null for 'extract' / 'transform' runs. Was: succeeded items per warning category (DEL-1819). */
+  warningCategoryCounts: z.union([z.record(z.string(), z.number().int()), z.null()]).optional(),
+  /** Unified mode (DEL-1835): issue totals over every item, succeeded and failed, by_severity, by_category and by_code; each entry has occurrences (issues, summed over their count) and items (items with at least one such issue). The gap between errors and fatal issues is what the definition's settings tolerated. Null for 'extract' / 'transform' runs and runs reported by a worker from before DEL-1835. */
+  issueCounts: z.union([IssueCountsSchema, z.null()]).optional(),
+  /** Unified mode (DEL-1835): sheets that failed across the run, including those tolerated because fail_item_on_sub_item_error is false (their item succeeded). Null for 'extract' / 'transform' runs and runs reported by a worker from before DEL-1835. */
+  failedSubItems: z.union([z.number().int(), z.null()]).optional(),
+  startTime: z.coerce.date(),
+  endTime: z.union([z.coerce.date(), z.null()]).optional(),
+  status: z.string(),
+  /** Overall error message */
+  error: z.union([z.string(), z.null()]).optional(),
+  /** Per-item results of runs from before DEL-1890 (populated on completion by the status callback). Null when `items_paged` is true: read the items from GET /batch-execution/id/{id}/items instead (each item's `result` has this shape). */
+  items: z.union([z.array(BatchItemResultSchema), z.null()]).optional(),
+  /** DEL-1903: where a finished run's files landed (unified runs whose items are paged, `items_paged`). Null while running, for runs with no issues (extract / transform), and for runs with inline `items` (compute it from those). */
+  itemBuckets: z.union([RunItemBucketsSchema, z.null()]).optional(),
+  /** DEL-1890: true when the run's items are only available paged, from GET /batch-execution/id/{id}/items (every run started since DEL-1890; up to 25,000 items). `items` is then null. */
+  itemsPaged: z.union([z.boolean(), z.null()]).optional(),
+  /** DEL-1750: the number of input files skipped because they matched the definition's filters.exclude; they never became items (not counted in total_items). Set once the input listing has finished (0 when nothing was excluded); null before that, and for runs on the V1 batch engine, which does not record it. */
+  excludedFiles: z.union([z.number().int(), z.null()]).optional(),
+  /** DEL-1750: up to 5 names of the input files skipped because they matched the definition's filters.exclude (they never became items), in listing order. Set (possibly empty) when `excluded_files` is set; null otherwise. */
+  excludedFileExamples: z.union([z.array(z.string()), z.null()]).optional(),
+});
+
+/**
  * Legacy request body for POST /batch-execution/ (pre-DEL-1376 compat shim).
  */
 export const CreateBatchExecutionRequestSchema = z.object({
   batchSpecJson: LegacyBatchSpecJsonSchema,
+});
+
+export const SessionTurnSchema = z.object({
+  /** The message's position in the session, from 1 */
+  turn: z.number().int(),
+  /** The id `run` and `run/stream` return for the message */
+  signalId: z.union([z.string(), z.null()]).optional(),
+  /** `running`, `completed`, `failed`, `input_required` or `unknown` */
+  status: z.string(),
+  question: z.string(),
+  askedAt: z.union([z.string(), z.null()]).optional(),
+  answeredAt: z.union([z.string(), z.null()]).optional(),
+  /** Why the turn failed (`failed` only) */
+  error: z.union([z.string(), z.null()]).optional(),
+  outputs: z.array(SessionOutputSchema).optional(),
+  scores: TurnScoresSchema,
+});
+
+/**
+ * Response from the non-streaming chat endpoint.
+ */
+export const ChatMessageResponseSchema = z.object({
+  /** Unique ID for this message exchange */
+  signalId: z.string(),
+  /** The structured response */
+  response: ChatResponseSchema,
+  /** The assistant response in text-format */
+  assistantResponse: z.string(),
+  /** Tool calls made during response generation */
+  toolActivity: z.union([z.array(ToolActivitySchema), z.null()]).optional(),
+  /** LLM thinking/reasoning content */
+  thinking: z.union([z.string(), z.null()]).optional(),
+  /** Token usage statistics */
+  tokenUsage: z.union([z.record(z.string(), z.number().int()), z.null()]).optional(),
+});
+
+/**
+ * The `run` reply. `outputs` is present only when the request asked for `include=outputs`.
+ */
+export const RunResponseWithOutputsSchema = z.object({
+  /** Unique ID for this message exchange */
+  signalId: z.string(),
+  /** The structured response */
+  response: ChatResponseSchema,
+  /** The assistant response in text-format */
+  assistantResponse: z.string(),
+  /** Tool calls made during response generation */
+  toolActivity: z.union([z.array(ToolActivitySchema), z.null()]).optional(),
+  /** LLM thinking/reasoning content */
+  thinking: z.union([z.string(), z.null()]).optional(),
+  /** Token usage statistics */
+  tokenUsage: z.union([z.record(z.string(), z.number().int()), z.null()]).optional(),
+  /** With `include=outputs` only */
+  outputs: z.union([z.array(RunOutputSchema), z.null()]).optional(),
 });
 
 export const AgentDetailResponseSchema = z.object({
@@ -1729,6 +2586,46 @@ export const AgentDetailResponseSchema = z.object({
   executionPolicyIds: z.union([z.array(z.string()), z.null()]).optional(),
   lastExecutionStatus: z.union([z.string(), z.null()]).optional(),
   lastExecutionTime: z.union([z.coerce.date(), z.null()]).optional(),
+  /** The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids. */
+  agentId: z.union([z.string(), z.null()]).optional(),
+});
+
+/**
+ * One version's full configuration. `id` is the version id and `version` its two-word name.
+ */
+export const AgentVersionDetailResponseSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  displayName: z.string(),
+  catalogUrn: z.string(),
+  version: z.string(),
+  parentVersion: z.union([z.string(), z.null()]).optional(),
+  type: z.string(),
+  description: z.union([z.string(), z.null()]).optional(),
+  llmModel: z.string(),
+  fallbackModels: z.array(z.string()),
+  datasources: z.array(z.string()),
+  instructions: z.string(),
+  tools: z.array(z.record(z.string(), z.unknown())),
+  artifacts: z.array(z.string()),
+  confidenceConfigs: z.array(z.string()),
+  temperature: z.union([z.number(), z.number().int()]),
+  maxTokens: z.union([z.number().int(), z.null()]).optional(),
+  tags: z.array(z.string()),
+  icon: z.union([z.string(), z.null()]).optional(),
+  createdBy: z.union([z.string(), z.null()]).optional(),
+  createdAt: z.union([z.coerce.date(), z.null()]).optional(),
+  /** Execution policy applied to this agent's sessions. */
+  executionPolicy: z.union([ExecutionPolicySchema, z.null()]).optional(),
+  executionPolicyIds: z.union([z.array(z.string()), z.null()]).optional(),
+  lastExecutionStatus: z.union([z.string(), z.null()]).optional(),
+  lastExecutionTime: z.union([z.coerce.date(), z.null()]).optional(),
+  /** The agent's permanent id, the same across all its versions (`id` is this version's id). Use it with the `/agents/{agent_id}` routes. Null for an agent saved before permanent ids. */
+  agentId: z.union([z.string(), z.null()]).optional(),
+  /** The version's number within the agent. */
+  versionNumber: z.union([z.number().int(), z.null()]).optional(),
+  /** Whether this is the agent's current version. */
+  isCurrent: z.boolean().optional(),
 });
 
 /**
@@ -1745,19 +2642,43 @@ export const BatchDefinitionResponseSchema = z.object({
   agentUrn: z.string(),
   agentSpecJson: z.record(z.string(), z.unknown()),
   inputDatasourceId: z.string(),
-  /** Optional override for the tool's parameters schema */
+  /** max_iterations_per_user_message and/or message_wait_timeout_seconds */
   filters: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
   outputDatasourceId: z.union([z.string(), z.null()]).optional(),
   userMessage: z.union([z.string(), z.null()]).optional(),
   concurrency: z.number().int(),
   retryLimit: z.number().int(),
-  recurrenceCron: z.union([z.string(), z.null()]).optional(),
   description: z.union([z.string(), z.null()]).optional(),
   executionPolicy: z.union([ExecutionPolicySchema, z.null()]).optional(),
   executionPolicyIds: z.union([z.array(z.string()), z.null()]).optional(),
+  mode: z.union([z.string(), z.null()]).optional(),
+  /** 'extract' and 'transform' modes only: time limit for one attempt at the whole item, in seconds (60-21600). Null = worker default (24 hours). Unified definitions use attempt_timeout_seconds instead; item_timeout_seconds on a unified definition is a 422. */
+  itemTimeoutSeconds: z.union([z.number().int(), z.null()]).optional(),
+  /** Unified mode only. Time limit for one attempt of one unit: the whole file for a single-file item, one sheet for a workbook. The same limit applies to items and sheets, and each retry is a new attempt with its own limit. Default 86,400 s (1 day). Replaces item_timeout_seconds on unified definitions. In seconds (60-604800); null = the default. Null for other modes, and for unified definitions using the default. */
+  attemptTimeoutSeconds: z.union([z.number().int(), z.null()]).optional(),
+  /** Unified mode: catalog URN of the transform agent version this definition pins; null for other modes. */
+  transformAgentUrn: z.union([z.string(), z.null()]).optional(),
+  /** max_iterations_per_user_message and/or message_wait_timeout_seconds */
+  transformAgentSpecJson: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
+  /** Unified mode: URN of the target artifact; null for other modes. The artifact describes ONE record. Each output file (one per input file) is a list of records: 0, 1 or N, always a list. If the artifact's top level is already an array, its `items` is used as the record and the create/update response carries a warning. */
+  artifactUrn: z.union([z.string(), z.null()]).optional(),
+  /** Unified mode: extraction-specific instructions given to both agents (appended to the extract agent's instructions, passed to transform_file as `guidance`); null when none or for other modes. */
+  guidancePrompt: z.union([z.string(), z.null()]).optional(),
+  /** Unified mode only. Trigger: an item (input file) yields no usable records (the run was clean but produced zero records, or every field of every record is empty). When true (default): the item fails, with a fatal 'no_records_extracted' issue, or 'empty_input' when every sheet of the file is blank. When false: the item succeeds with an 'empty_output' / 'empty_input' warning. Every definition has a value (default true); other modes ignore it. */
+  failItemOnNoRecords: z.union([z.boolean(), z.null()]).optional(),
+  /** Unified mode only. Trigger: a non-blank sheet of a structured file yields no usable records. When true: the item fails with a fatal 'no_records_extracted' issue naming the sheet. When false (default): the item carries a per-sheet warning instead. Blank sheets never fail an item on their own. Every definition has a value (default false); other modes ignore it. */
+  failItemOnSubItemNoRecords: z.union([z.boolean(), z.null()]).optional(),
+  /** Unified mode only. Trigger: a sheet of a workbook fails (any 'process_failed' cause). When true (default, the behaviour before this setting existed): the item fails and the other sheets' outputs are removed. When false: the other sheets' outputs are kept and the item succeeds; the failed sheet is reported as a sheet-level error (code 'sub_item_failed', severity 'error', with the sheet name and its error message). If every sheet fails, the item fails either way. Every definition has a value (default true); other modes ignore it. */
+  failItemOnSubItemError: z.union([z.boolean(), z.null()]).optional(),
+  /** Unified mode only, and only for structured inputs (CSV, TSV, JSON, JSONL, XLSX, XLS, Parquet: the files that go to the transform agent). Trigger: a source row that the extraction treats as a record has no value in the source for one of the artifact's required fields. When true (default, the behaviour before this setting existed): the sheet or file holding that row fails (a failed sheet is then handled by fail_item_on_sub_item_error). When false: such rows are left out of the output and listed for review (an audit file next to the output and a 'source_missing_required_values' warning). A required value that is present in the source but missing from the output is always an error, whatever this setting. On unstructured inputs (PDFs and other files that go to the extract agent) a missing required value is always a failure; this setting does not apply to them. Every definition has a value (default true); other modes ignore it. */
+  failOnSourceMissingRequiredValues: z.union([z.boolean(), z.null()]).optional(),
+  /** Unified mode only. Trigger: a workbook has hidden or very-hidden sheets. When true (default): those sheets are skipped (not transformed, no output file) and the item carries a 'hidden_sub_items_skipped' warning (category 'input', severity 'info') listing them. When false: hidden sheets are transformed like visible ones. Every definition has a value (default true); other modes ignore it. */
+  skipHiddenSubItems: z.union([z.boolean(), z.null()]).optional(),
   createdAt: z.coerce.date(),
   createdBy: z.string(),
   deletedAt: z.union([z.coerce.date(), z.null()]).optional(),
+  /** @deprecated Removed from the API; ignored and not sent. Scheduled batch definitions were removed. */
+  recurrenceCron: z.union([z.string(), z.null()]).optional(),
 });
 
 /**
@@ -1774,6 +2695,8 @@ export const CreateAgentDefinitionRequestSchema = z.object({
   description: z.union([z.string(), z.null()]).optional(),
   /** LLM model to use */
   llmModel: z.union([z.string(), z.null()]).optional(),
+  /** LLM provider name (e.g. Anthropic, OpenAI) */
+  llmModelProvider: z.union([z.string(), z.null()]).optional(),
   /** List of fallback models */
   fallbackModels: z.union([z.array(z.string()), z.null()]).optional(),
   /** Datasource IDs the agent has access to */
@@ -1796,6 +2719,8 @@ export const CreateAgentDefinitionRequestSchema = z.object({
   executionPolicy: z.union([ExecutionPolicySchema, z.null()]).optional(),
   /** IDs of stored ExecutionPolicies to compose */
   executionPolicyIds: z.union([z.array(z.string()), z.null()]).optional(),
+  /** Meibel-managed tags for internal distinctions. Write-once at create; immutable afterward. Not editable via update. */
+  systemTags: z.union([z.array(z.string()), z.null()]).optional(),
   additionalProperties: z.record(z.string(), z.unknown()).optional(),
 });
 
@@ -1803,10 +2728,10 @@ export const CreateAgentDefinitionRequestSchema = z.object({
  * Create a new BatchDefinition lineage.
  */
 export const CreateBatchDefinitionRequestSchema = z.object({
-  /** Kebab-case label (non-unique within tenant) */
+  /** Free-form display label (non-unique within tenant) */
   name: z.string(),
-  /** AgentDefinition ID; resolved + pinned at creation time */
-  agentId: z.string(),
+  /** AgentDefinition ID; resolved + pinned at creation time. Required for 'extract'/'transform'; not allowed for 'unified' (ARS creates the agents). */
+  agentId: z.union([z.string(), z.null()]).optional(),
   /** Datasource holding the input Data Elements */
   inputDatasourceId: z.string(),
   filters: z.union([BatchDefinitionFiltersSchema, z.null()]).optional(),
@@ -1815,13 +2740,33 @@ export const CreateBatchDefinitionRequestSchema = z.object({
   userMessage: z.union([z.string(), z.null()]).optional(),
   concurrency: z.union([z.number().int(), z.null()]).optional(),
   retryLimit: z.union([z.number().int(), z.null()]).optional(),
-  /** Cron expression validated by croniter; not yet scheduled in DEL-1376. */
-  recurrenceCron: z.union([z.string(), z.null()]).optional(),
   description: z.union([z.string(), z.null()]).optional(),
   /** Inline execution policy constraints (datasources, tools) */
   executionPolicy: z.union([ExecutionPolicySchema, z.null()]).optional(),
   /** IDs of stored ExecutionPolicies to compose */
   executionPolicyIds: z.union([z.array(z.string()), z.null()]).optional(),
+  /** 'extract': the agent's artifacts are written per item. 'transform': a transform tool writes the output file per item. 'unified': ARS creates an extract agent and a transform agent from `artifact_urn` (+ `guidance_prompt`), and each file goes to one of them by type. */
+  mode: z.union([z.string(), z.null()]).optional(),
+  /** 'extract' and 'transform' modes only: time limit for one attempt at the whole item, in seconds (60-21600). Null = worker default (24 hours). Unified definitions use attempt_timeout_seconds instead; item_timeout_seconds on a unified definition is a 422. */
+  itemTimeoutSeconds: z.union([z.number().int(), z.null()]).optional(),
+  /** Unified mode only. Time limit for one attempt of one unit: the whole file for a single-file item, one sheet for a workbook. The same limit applies to items and sheets, and each retry is a new attempt with its own limit. Default 86,400 s (1 day). Replaces item_timeout_seconds on unified definitions. In seconds (60-604800); null = the default. */
+  attemptTimeoutSeconds: z.union([z.number().int(), z.null()]).optional(),
+  /** Unified mode only (required): URN of the target artifact. The artifact describes ONE record. Each output file (one per input file) is a list of records: 0, 1 or N, always a list. If the artifact's top level is already an array, its `items` is used as the record and the create/update response carries a warning. */
+  artifactUrn: z.union([z.string(), z.null()]).optional(),
+  /** Unified mode only (optional): extraction-specific instructions given to both agents. */
+  guidancePrompt: z.union([z.string(), z.null()]).optional(),
+  /** Unified mode only. Trigger: an item (input file) yields no usable records (the run was clean but produced zero records, or every field of every record is empty). When true (default): the item fails, with a fatal 'no_records_extracted' issue, or 'empty_input' when every sheet of the file is blank. When false: the item succeeds with an 'empty_output' / 'empty_input' warning. Omitted = true. */
+  failItemOnNoRecords: z.union([z.boolean(), z.null()]).optional(),
+  /** Unified mode only. Trigger: a non-blank sheet of a structured file yields no usable records. When true: the item fails with a fatal 'no_records_extracted' issue naming the sheet. When false (default): the item carries a per-sheet warning instead. Blank sheets never fail an item on their own. Omitted = false. */
+  failItemOnSubItemNoRecords: z.union([z.boolean(), z.null()]).optional(),
+  /** Unified mode only. Trigger: a sheet of a workbook fails (any 'process_failed' cause). When true (default, the behaviour before this setting existed): the item fails and the other sheets' outputs are removed. When false: the other sheets' outputs are kept and the item succeeds; the failed sheet is reported as a sheet-level error (code 'sub_item_failed', severity 'error', with the sheet name and its error message). If every sheet fails, the item fails either way. Omitted = true. */
+  failItemOnSubItemError: z.union([z.boolean(), z.null()]).optional(),
+  /** Unified mode only, and only for structured inputs (CSV, TSV, JSON, JSONL, XLSX, XLS, Parquet: the files that go to the transform agent). Trigger: a source row that the extraction treats as a record has no value in the source for one of the artifact's required fields. When true (default, the behaviour before this setting existed): the sheet or file holding that row fails (a failed sheet is then handled by fail_item_on_sub_item_error). When false: such rows are left out of the output and listed for review (an audit file next to the output and a 'source_missing_required_values' warning). A required value that is present in the source but missing from the output is always an error, whatever this setting. On unstructured inputs (PDFs and other files that go to the extract agent) a missing required value is always a failure; this setting does not apply to them. Omitted = true. */
+  failOnSourceMissingRequiredValues: z.union([z.boolean(), z.null()]).optional(),
+  /** Unified mode only. Trigger: a workbook has hidden or very-hidden sheets. When true (default): those sheets are skipped (not transformed, no output file) and the item carries a 'hidden_sub_items_skipped' warning (category 'input', severity 'info') listing them. When false: hidden sheets are transformed like visible ones. Omitted = true. */
+  skipHiddenSubItems: z.union([z.boolean(), z.null()]).optional(),
+  /** @deprecated Removed from the API; ignored and not sent. Scheduled batch definitions were removed. */
+  recurrenceCron: z.union([z.string(), z.null()]).optional(),
 });
 
 /**
@@ -1837,6 +2782,10 @@ export const CreateExecutionPolicyRequestSchema = z.object({
 });
 
 export const CreateSessionRequestSchema = z.object({
+  /** Run this deployment of the agent, by name. With an agent's permanent id, name a `deployment` or a `version` (one of the two is required). With a version id it is refused (422). */
+  deployment: z.union([z.string(), z.null()]).optional(),
+  /** Run this version of the agent: its id, its number, or "latest" (the newest saved version). With an agent's permanent id, name a `version` or a `deployment` (one of the two is required). With a version id it is refused (422). */
+  version: z.union([z.string(), z.null()]).optional(),
   prompt: z.union([z.string(), z.null()]).optional(),
   initialContext: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
   maxIterationsPerUserMessage: z.number().int().optional(),
@@ -1845,6 +2794,18 @@ export const CreateSessionRequestSchema = z.object({
   executionPolicyIds: z.union([z.array(z.string()), z.null()]).optional(),
   /** Inline session-level access constraints (hardrails). Controls which datasources and tools the agent can use, and what data is accessible within each. Composed with any stored policies referenced by execution_policy_ids. */
   executionPolicy: z.union([ExecutionPolicySchema, z.null()]).optional(),
+});
+
+/**
+ * Optional request body for executing a BatchDefinition with execution policy.
+ */
+export const ExecuteBatchDefinitionRequestSchema = z.object({
+  /** IDs of stored ExecutionPolicies to compose */
+  executionPolicyIds: z.union([z.array(z.string()), z.null()]).optional(),
+  /** Inline execution policy (composed with stored policies if both provided) */
+  executionPolicy: z.union([ExecutionPolicySchema, z.null()]).optional(),
+  /** 'extract' and 'transform' definitions only: per-run override of the definition's item_timeout_seconds (seconds, 60-21600). A 422 on a unified definition, which uses attempt_timeout_seconds. */
+  itemTimeoutSeconds: z.union([z.number().int(), z.null()]).optional(),
 });
 
 /**
@@ -1875,6 +2836,8 @@ export const UpdateAgentDefinitionRequestSchema = z.object({
   description: z.union([z.string(), z.null()]).optional(),
   /** LLM model to use */
   llmModel: z.union([z.string(), z.null()]).optional(),
+  /** LLM provider name (e.g. Anthropic, OpenAI) */
+  llmModelProvider: z.union([z.string(), z.null()]).optional(),
   /** List of fallback models */
   fallbackModels: z.union([z.array(z.string()), z.null()]).optional(),
   /** Datasource IDs the agent has access to */
@@ -1912,12 +2875,33 @@ export const UpdateBatchDefinitionRequestSchema = z.object({
   userMessage: z.union([z.string(), z.null()]).optional(),
   concurrency: z.union([z.number().int(), z.null()]).optional(),
   retryLimit: z.union([z.number().int(), z.null()]).optional(),
-  recurrenceCron: z.union([z.string(), z.null()]).optional(),
   description: z.union([z.string(), z.null()]).optional(),
   /** Inline execution policy constraints (datasources, tools) */
   executionPolicy: z.union([ExecutionPolicySchema, z.null()]).optional(),
   /** IDs of stored ExecutionPolicies to compose */
   executionPolicyIds: z.union([z.array(z.string()), z.null()]).optional(),
+  /** If set, changes the batch mode between 'extract' and 'transform'. A definition can't be switched into or out of 'unified'. */
+  mode: z.union([z.string(), z.null()]).optional(),
+  /** 'extract' and 'transform' modes only: time limit for one attempt at the whole item, in seconds (60-21600). Null = worker default (24 hours). Unified definitions use attempt_timeout_seconds instead; item_timeout_seconds on a unified definition is a 422. Cannot be reset to null via update. */
+  itemTimeoutSeconds: z.union([z.number().int(), z.null()]).optional(),
+  /** Unified mode only. Time limit for one attempt of one unit: the whole file for a single-file item, one sheet for a workbook. The same limit applies to items and sheets, and each retry is a new attempt with its own limit. Default 86,400 s (1 day). Replaces item_timeout_seconds on unified definitions. In seconds (60-604800); null = the default. Omitted = keep the current value; cannot be reset to null via update. */
+  attemptTimeoutSeconds: z.union([z.number().int(), z.null()]).optional(),
+  /** Unified mode only: URN of a new target artifact; writes a new version of both agents. The artifact describes ONE record. Each output file (one per input file) is a list of records: 0, 1 or N, always a list. If the artifact's top level is already an array, its `items` is used as the record and the create/update response carries a warning. */
+  artifactUrn: z.union([z.string(), z.null()]).optional(),
+  /** Unified mode only: new guidance; writes a new version of both agents. An empty string removes the guidance. */
+  guidancePrompt: z.union([z.string(), z.null()]).optional(),
+  /** Unified mode only. Trigger: an item (input file) yields no usable records (the run was clean but produced zero records, or every field of every record is empty). When true (default): the item fails, with a fatal 'no_records_extracted' issue, or 'empty_input' when every sheet of the file is blank. When false: the item succeeds with an 'empty_output' / 'empty_input' warning. Omitted = keep the current value. */
+  failItemOnNoRecords: z.union([z.boolean(), z.null()]).optional(),
+  /** Unified mode only. Trigger: a non-blank sheet of a structured file yields no usable records. When true: the item fails with a fatal 'no_records_extracted' issue naming the sheet. When false (default): the item carries a per-sheet warning instead. Blank sheets never fail an item on their own. Omitted = keep the current value. */
+  failItemOnSubItemNoRecords: z.union([z.boolean(), z.null()]).optional(),
+  /** Unified mode only. Trigger: a sheet of a workbook fails (any 'process_failed' cause). When true (default, the behaviour before this setting existed): the item fails and the other sheets' outputs are removed. When false: the other sheets' outputs are kept and the item succeeds; the failed sheet is reported as a sheet-level error (code 'sub_item_failed', severity 'error', with the sheet name and its error message). If every sheet fails, the item fails either way. Omitted = keep the current value. */
+  failItemOnSubItemError: z.union([z.boolean(), z.null()]).optional(),
+  /** Unified mode only, and only for structured inputs (CSV, TSV, JSON, JSONL, XLSX, XLS, Parquet: the files that go to the transform agent). Trigger: a source row that the extraction treats as a record has no value in the source for one of the artifact's required fields. When true (default, the behaviour before this setting existed): the sheet or file holding that row fails (a failed sheet is then handled by fail_item_on_sub_item_error). When false: such rows are left out of the output and listed for review (an audit file next to the output and a 'source_missing_required_values' warning). A required value that is present in the source but missing from the output is always an error, whatever this setting. On unstructured inputs (PDFs and other files that go to the extract agent) a missing required value is always a failure; this setting does not apply to them. Omitted = keep the current value. */
+  failOnSourceMissingRequiredValues: z.union([z.boolean(), z.null()]).optional(),
+  /** Unified mode only. Trigger: a workbook has hidden or very-hidden sheets. When true (default): those sheets are skipped (not transformed, no output file) and the item carries a 'hidden_sub_items_skipped' warning (category 'input', severity 'info') listing them. When false: hidden sheets are transformed like visible ones. Omitted = keep the current value. */
+  skipHiddenSubItems: z.union([z.boolean(), z.null()]).optional(),
+  /** @deprecated Removed from the API; ignored and not sent. Scheduled batch definitions were removed. */
+  recurrenceCron: z.union([z.string(), z.null()]).optional(),
 });
 
 /**
@@ -1952,36 +2936,6 @@ export const ParseAxisCalibrationSchema = z.object({
 });
 
 /**
- * Body for creating a new datasource.
- */
-export const CreateDatasourceRequestSchema = z.object({
-  /** Human-readable datasource name */
-  name: z.string(),
-  /** What this datasource contains */
-  description: z.string().optional(),
-  /** Connection configuration — omit for file-upload datasources */
-  connector: z.union([ConnectorConfigSchema, z.null()]).optional(),
-  /** Optional metadata extraction config to apply after creation */
-  metadataConfig: z.union([MetadataConfigRequestSchema, z.null()]).optional(),
-});
-
-/**
- * Body for updating a datasource. Omit a field to leave it unchanged.
- */
-export const UpdateDatasourceRequestSchema = z.object({
-  /** Updated datasource name */
-  name: z.union([z.string(), z.null()]).optional(),
-  /** Updated description */
-  description: z.union([z.string(), z.null()]).optional(),
-  /** Updated connection configuration */
-  connector: z.union([ConnectorConfigSchema, z.null()]).optional(),
-  /** Metadata extraction config — if changed, re-extraction triggers automatically */
-  metadataConfig: z.union([MetadataConfigRequestSchema, z.null()]).optional(),
-  /** Table and column descriptions to update (structured datasources only) */
-  tables: z.union([z.array(TableDescriptionUpdateSchema), z.null()]).optional(),
-});
-
-/**
  * A datasource with its latest sync/ingest state and (optionally) table details.
  */
 export const DatasourceResponseSchema = z.object({
@@ -1991,6 +2945,8 @@ export const DatasourceResponseSchema = z.object({
   name: z.string(),
   /** What this datasource contains */
   description: z.string(),
+  /** Parse priority for this datasource's ingests */
+  parsePriority: ParsePrioritySchema.optional(),
   /** Connection configuration (summary — infra details like buckets, roles, and hosts are not echoed back) */
   connector: ConnectorSummarySchema,
   /** ISO 8601 creation timestamp */
@@ -2021,6 +2977,43 @@ export const MeibelDocumentResultSchema = z.object({
   pages: z.number().int(),
   tables: z.number().int(),
   metadata: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
+});
+
+/**
+ * One page of a batch execution's items, ordered by data_element_id.
+ */
+export const BatchExecutionItemsPageSchema = z.object({
+  batchExecutionId: z.string(),
+  batchStatus: z.union([z.string(), z.null()]).optional(),
+  totalItems: z.union([z.number().int(), z.null()]).optional(),
+  succeeded: z.union([z.number().int(), z.null()]).optional(),
+  failed: z.union([z.number().int(), z.null()]).optional(),
+  skipped: z.union([z.number().int(), z.null()]).optional(),
+  active: z.union([z.number().int(), z.null()]).optional(),
+  retryQueue: z.union([z.number().int(), z.null()]).optional(),
+  totalRetries: z.union([z.number().int(), z.null()]).optional(),
+  outputDatasourceId: z.union([z.string(), z.null()]).optional(),
+  /** Where the items come from: 'table' (stored results), 'workflow' (a running batch's live state), 'stored' (results of an older finished batch) or 'unavailable' (counters only). */
+  source: z.union([z.string(), z.null()]).optional(),
+  items: z.array(BatchExecutionItemStateSchema).optional(),
+  /** Pass as `after` to read the next page; null on the last page */
+  nextAfter: z.union([z.string(), z.null()]).optional(),
+});
+
+/**
+ * Response model for listing batch executions.
+ */
+export const GetBatchExecutionsResponseSchema = z.object({
+  data: z.array(BatchExecutionResponseSchema),
+  pagination: PaginationMetaSchema,
+});
+
+export const SessionOutputsResponseSchema = z.object({
+  sessionId: z.string(),
+  /** Oldest first */
+  turns: z.array(SessionTurnSchema),
+  /** Pass as `cursor` for the next page; null on the last page */
+  nextCursor: z.union([z.string(), z.null()]).optional(),
 });
 
 /**
@@ -2059,6 +3052,8 @@ export const ParseChartDataSchema = z.object({
 export const DatasourceListResponseSchema = z.object({
   /** Datasources in the caller's project */
   datasources: z.array(DatasourceResponseSchema),
+  /** Only when paging with `page_size` or `page_cursor`: pass to the next request as `page_cursor` to fetch the next page. Null when there are no more pages */
+  nextCursor: z.union([z.string(), z.null()]).optional(),
 });
 
 /**
@@ -2153,57 +3148,80 @@ export const ParseStructuredDocumentSchema = z.object({
 });
 
 // Type exports
+export type AgentDeployment = z.infer<typeof AgentDeploymentSchema>;
+export type AgentDeploymentChange = z.infer<typeof AgentDeploymentChangeSchema>;
 export type AgentIdentityContext = z.infer<typeof AgentIdentityContextSchema>;
 export type AgentSummary = z.infer<typeof AgentSummarySchema>;
 export type AgentToolDefinition = z.infer<typeof AgentToolDefinitionSchema>;
+export type AgentVersion = z.infer<typeof AgentVersionSchema>;
+export type AgentVersionChange = z.infer<typeof AgentVersionChangeSchema>;
 export type AgentVersionSummary = z.infer<typeof AgentVersionSummarySchema>;
+export type AllowedStream = z.infer<typeof AllowedStreamSchema>;
 export type Artifact = z.infer<typeof ArtifactSchema>;
 export type ArtifactEntry = z.infer<typeof ArtifactEntrySchema>;
 export type ArtifactSchemaResponse = z.infer<typeof ArtifactSchemaResponseSchema>;
 export type ArtifactStorageStrategy = z.infer<typeof ArtifactStorageStrategySchema>;
 export type ArtifactType = z.infer<typeof ArtifactTypeSchema>;
 export type BatchDefinitionFilters = z.infer<typeof BatchDefinitionFiltersSchema>;
-export type BatchItemResult = z.infer<typeof BatchItemResultSchema>;
+export type BatchItemAttemptTime = z.infer<typeof BatchItemAttemptTimeSchema>;
 export type BodySendChatMessageStream = z.infer<typeof BodySendChatMessageStreamSchema>;
 export type BoundingBox = z.infer<typeof BoundingBoxSchema>;
 export type CallToAction = z.infer<typeof CallToActionSchema>;
 export type ChatMessageRequest = z.infer<typeof ChatMessageRequestSchema>;
+export type CitationRegion = z.infer<typeof CitationRegionSchema>;
 export type CloudStorageConnector = z.infer<typeof CloudStorageConnectorSchema>;
 export type CloudStorageConnectorSummary = z.infer<typeof CloudStorageConnectorSummarySchema>;
+export type CreateAgentDeploymentRequest = z.infer<typeof CreateAgentDeploymentRequestSchema>;
 export type CreateAgentResponse = z.infer<typeof CreateAgentResponseSchema>;
 export type CreateArtifactSchemaResponse = z.infer<typeof CreateArtifactSchemaResponseSchema>;
 export type CreateBatchDefinitionResponse = z.infer<typeof CreateBatchDefinitionResponseSchema>;
 export type CreateSessionResponse = z.infer<typeof CreateSessionResponseSchema>;
 export type DataElementResponse = z.infer<typeof DataElementResponseSchema>;
 export type DataElementSearchRequest = z.infer<typeof DataElementSearchRequestSchema>;
-export type DatabaseConnector = z.infer<typeof DatabaseConnectorSchema>;
 export type DeepTransformMetrics = z.infer<typeof DeepTransformMetricsSchema>;
 export type DocumentChild = z.infer<typeof DocumentChildSchema>;
 export type DocumentStatus = z.infer<typeof DocumentStatusSchema>;
 export type DownloadJobRequest = z.infer<typeof DownloadJobRequestSchema>;
 export type DownloadJobResponse = z.infer<typeof DownloadJobResponseSchema>;
 export type ExecuteBatchDefinitionResponse = z.infer<typeof ExecuteBatchDefinitionResponseSchema>;
+export type FailedFile = z.infer<typeof FailedFileSchema>;
 export type FieldSummary = z.infer<typeof FieldSummarySchema>;
 export type FileParseCompleteInfo = z.infer<typeof FileParseCompleteInfoSchema>;
 export type FileParseStartInfo = z.infer<typeof FileParseStartInfoSchema>;
 export type FilesSummaryResponse = z.infer<typeof FilesSummaryResponseSchema>;
+export type IncludeOption = z.infer<typeof IncludeOptionSchema>;
 export type IngestMethodCountsResponse = z.infer<typeof IngestMethodCountsResponseSchema>;
 export type IngestMethodSummary = z.infer<typeof IngestMethodSummarySchema>;
+export type IngestRun = z.infer<typeof IngestRunSchema>;
+export type IngestRunFailure = z.infer<typeof IngestRunFailureSchema>;
+export type IngestRunFile = z.infer<typeof IngestRunFileSchema>;
+export type IngestRunSummary = z.infer<typeof IngestRunSummarySchema>;
 export type IngestStatus = z.infer<typeof IngestStatusSchema>;
+export type IntegrationConnector = z.infer<typeof IntegrationConnectorSchema>;
+export type IntegrationConnectorSummary = z.infer<typeof IntegrationConnectorSummarySchema>;
+export type IssueCategory = z.infer<typeof IssueCategorySchema>;
+export type IssueCount = z.infer<typeof IssueCountSchema>;
+export type IssueScope = z.infer<typeof IssueScopeSchema>;
+export type IssueSeverity = z.infer<typeof IssueSeveritySchema>;
 export type LegacyBatchExecutionParams = z.infer<typeof LegacyBatchExecutionParamsSchema>;
 export type LegacyBatchInputFilters = z.infer<typeof LegacyBatchInputFiltersSchema>;
 export type LegacyBatchOutputConfig = z.infer<typeof LegacyBatchOutputConfigSchema>;
 export type MessageEntry = z.infer<typeof MessageEntrySchema>;
 export type MetadataField = z.infer<typeof MetadataFieldSchema>;
 export type MoveDocumentsResponse = z.infer<typeof MoveDocumentsResponseSchema>;
+export type OutputRef = z.infer<typeof OutputRefSchema>;
 export type PaginationMeta = z.infer<typeof PaginationMetaSchema>;
 export type ParseDocumentResponse = z.infer<typeof ParseDocumentResponseSchema>;
 export type PublishAgentDefinitionRequest = z.infer<typeof PublishAgentDefinitionRequestSchema>;
 export type PublishAgentDefinitionResponse = z.infer<typeof PublishAgentDefinitionResponseSchema>;
 export type RagConstraints = z.infer<typeof RagConstraintsSchema>;
+export type RestoreAgentVersionRequest = z.infer<typeof RestoreAgentVersionRequestSchema>;
+export type RunItemBuckets = z.infer<typeof RunItemBucketsSchema>;
+export type RunOutputScores = z.infer<typeof RunOutputScoresSchema>;
+export type ScoreValue = z.infer<typeof ScoreValueSchema>;
 export type SessionMessageItem = z.infer<typeof SessionMessageItemSchema>;
 export type SessionSummary = z.infer<typeof SessionSummarySchema>;
-export type Source = z.infer<typeof SourceSchema>;
+export type SourceRegion = z.infer<typeof SourceRegionSchema>;
 export type SubmitDeepTransformFromDocument = z.infer<typeof SubmitDeepTransformFromDocumentSchema>;
 export type SubmitDeepTransformResponse = z.infer<typeof SubmitDeepTransformResponseSchema>;
 export type SubmitDocumentTransformResponse = z.infer<typeof SubmitDocumentTransformResponseSchema>;
@@ -2220,15 +3238,18 @@ export type TransformDocumentResponse = z.infer<typeof TransformDocumentResponse
 export type TriggerIngestResponse = z.infer<typeof TriggerIngestResponseSchema>;
 export type TurnSummary = z.infer<typeof TurnSummarySchema>;
 export type UpdateAgentDefinitionResponse = z.infer<typeof UpdateAgentDefinitionResponseSchema>;
+export type UpdateAgentDeploymentRequest = z.infer<typeof UpdateAgentDeploymentRequestSchema>;
 export type UpdateArtifactSchemaResponse = z.infer<typeof UpdateArtifactSchemaResponseSchema>;
 export type UpdateBatchDefinitionResponse = z.infer<typeof UpdateBatchDefinitionResponseSchema>;
-export type UpdateBatchExecutionRequest = z.infer<typeof UpdateBatchExecutionRequestSchema>;
+export type UploadFileResult = z.infer<typeof UploadFileResultSchema>;
+export type UploadSummary = z.infer<typeof UploadSummarySchema>;
 export type ValidationErrorDetail = z.infer<typeof ValidationErrorSchema>;
 export type ConnectedEvent = z.infer<typeof ConnectedEventSchema>;
 export type StatusEvent = z.infer<typeof StatusEventSchema>;
 export type ToolCallEvent = z.infer<typeof ToolCallEventSchema>;
 export type ToolResultEvent = z.infer<typeof ToolResultEventSchema>;
 export type PartialResponseEvent = z.infer<typeof PartialResponseEventSchema>;
+export type PartialDeltaJsonEvent = z.infer<typeof PartialDeltaJsonEventSchema>;
 export type CompletionEvent = z.infer<typeof CompletionEventSchema>;
 export type ParseAffineFit = z.infer<typeof ParseAffineFitSchema>;
 export type ParseAxisScale = z.infer<typeof ParseAxisScaleSchema>;
@@ -2245,7 +3266,9 @@ export type ContentItem = z.infer<typeof ContentItemSchema>;
 export type UploadContentResponse = z.infer<typeof UploadContentResponseSchema>;
 export type UpdateDataElementRequest = z.infer<typeof UpdateDataElementRequestSchema>;
 export type DeleteDatasourceResponse = z.infer<typeof DeleteDatasourceResponseSchema>;
+export type ParsePriority = z.infer<typeof ParsePrioritySchema>;
 export type WebDomain = z.infer<typeof WebDomainSchema>;
+export type UpdateBatchExecutionRequest = z.infer<typeof UpdateBatchExecutionRequestSchema>;
 export type BodyUploadContent = z.infer<typeof BodyUploadContentSchema>;
 export type BodyUploadAndListContent = z.infer<typeof BodyUploadAndListContentSchema>;
 export type BodySubmitDeepTransform = z.infer<typeof BodySubmitDeepTransformSchema>;
@@ -2253,33 +3276,48 @@ export type BodyParseDocument = z.infer<typeof BodyParseDocumentSchema>;
 export type BodyProcessDocument = z.infer<typeof BodyProcessDocumentSchema>;
 export type BodyTransformDocument = z.infer<typeof BodyTransformDocumentSchema>;
 export type BodySubmitDocumentTransform = z.infer<typeof BodySubmitDocumentTransformSchema>;
+export type AgentDeploymentsResponse = z.infer<typeof AgentDeploymentsResponseSchema>;
+export type AgentDeploymentHistoryResponse = z.infer<typeof AgentDeploymentHistoryResponseSchema>;
 export type ScoringJobResponse = z.infer<typeof ScoringJobResponseSchema>;
 export type AgentListResponse = z.infer<typeof AgentListResponseSchema>;
+export type AgentVersionHistoryResponse = z.infer<typeof AgentVersionHistoryResponseSchema>;
 export type AgentVersionListResponse = z.infer<typeof AgentVersionListResponseSchema>;
+export type ConfigResponse = z.infer<typeof ConfigResponseSchema>;
 export type CreateAgentArtifactRequest = z.infer<typeof CreateAgentArtifactRequestSchema>;
 export type UpdateAgentArtifactRequest = z.infer<typeof UpdateAgentArtifactRequestSchema>;
-export type BatchExecutionResponse = z.infer<typeof BatchExecutionResponseSchema>;
 export type TableCell = z.infer<typeof TableCellSchema>;
+export type Citation = z.infer<typeof CitationSchema>;
 export type DataElementListResponse = z.infer<typeof DataElementListResponseSchema>;
 export type DeepTransformJob = z.infer<typeof DeepTransformJobSchema>;
 export type ArtifactSchemaSummary = z.infer<typeof ArtifactSchemaSummarySchema>;
 export type FileParseEntry = z.infer<typeof FileParseEntrySchema>;
+export type BodySendRun = z.infer<typeof BodySendRunSchema>;
+export type BodySendRunStream = z.infer<typeof BodySendRunStreamSchema>;
 export type IngestCountsResponse = z.infer<typeof IngestCountsResponseSchema>;
+export type IngestRunListResponse = z.infer<typeof IngestRunListResponseSchema>;
+export type IngestRunFilesResponse = z.infer<typeof IngestRunFilesResponseSchema>;
 export type IngestStatusResponse = z.infer<typeof IngestStatusResponseSchema>;
+export type ConnectorConfig = z.infer<typeof ConnectorConfigSchema>;
+export type IssueCounts = z.infer<typeof IssueCountsSchema>;
+export type BatchItemIssue = z.infer<typeof BatchItemIssueSchema>;
 export type LegacyBatchInputConfig = z.infer<typeof LegacyBatchInputConfigSchema>;
 export type MetadataConfigRequest = z.infer<typeof MetadataConfigRequestSchema>;
 export type MetadataConfigResponse = z.infer<typeof MetadataConfigResponseSchema>;
 export type MetadataModelCatalogEntry = z.infer<typeof MetadataModelCatalogEntrySchema>;
+export type TurnScoreJob = z.infer<typeof TurnScoreJobSchema>;
 export type SessionMessagesResponse = z.infer<typeof SessionMessagesResponseSchema>;
 export type SessionListResponse = z.infer<typeof SessionListResponseSchema>;
-export type ChatResponse = z.infer<typeof ChatResponseSchema>;
+export type Source = z.infer<typeof SourceSchema>;
 export type TagTable = z.infer<typeof TagTableSchema>;
 export type TableDescriptionUpdate = z.infer<typeof TableDescriptionUpdateSchema>;
 export type UpdateTagColumnsRequest = z.infer<typeof UpdateTagColumnsRequestSchema>;
 export type DatasourceView = z.infer<typeof DatasourceViewSchema>;
 export type UpdateTagTablesRequest = z.infer<typeof UpdateTagTablesRequestSchema>;
+export type McpServerConfig = z.infer<typeof McpServerConfigSchema>;
 export type ToolActivityEntry = z.infer<typeof ToolActivityEntrySchema>;
 export type ScoreSummary = z.infer<typeof ScoreSummarySchema>;
+export type UploadStatusResponse = z.infer<typeof UploadStatusResponseSchema>;
+export type UploadHistoryResponse = z.infer<typeof UploadHistoryResponseSchema>;
 export type HttpValidationError = z.infer<typeof HttpValidationErrorSchema>;
 export type ParseDualBBox = z.infer<typeof ParseDualBBoxSchema>;
 export type ParseTableCell = z.infer<typeof ParseTableCellSchema>;
@@ -2287,40 +3325,54 @@ export type ParseTranscriptLine = z.infer<typeof ParseTranscriptLineSchema>;
 export type FileUploadSyncResponse = z.infer<typeof FileUploadSyncResponseSchema>;
 export type ListContentResponse = z.infer<typeof ListContentResponseSchema>;
 export type WebCrawlConnector = z.infer<typeof WebCrawlConnectorSchema>;
-export type GetBatchExecutionsResponse = z.infer<typeof GetBatchExecutionsResponseSchema>;
+export type IntegrationResponse = z.infer<typeof IntegrationResponseSchema>;
 export type Table = z.infer<typeof TableSchema>;
+export type RunOutput = z.infer<typeof RunOutputSchema>;
+export type SessionOutput = z.infer<typeof SessionOutputSchema>;
 export type DeepTransformJobList = z.infer<typeof DeepTransformJobListSchema>;
 export type ArtifactSchemaListResponse = z.infer<typeof ArtifactSchemaListResponseSchema>;
+export type BatchItemResult = z.infer<typeof BatchItemResultSchema>;
 export type LegacyBatchSpecJson = z.infer<typeof LegacyBatchSpecJsonSchema>;
+export type CreateDatasourceRequest = z.infer<typeof CreateDatasourceRequestSchema>;
 export type MoveDocumentsRequest = z.infer<typeof MoveDocumentsRequestSchema>;
 export type ListMetadataModelCatalogResponse = z.infer<typeof ListMetadataModelCatalogResponseSchema>;
-export type ChatMessageResponse = z.infer<typeof ChatMessageResponseSchema>;
+export type TurnScores = z.infer<typeof TurnScoresSchema>;
+export type ChatResponse = z.infer<typeof ChatResponseSchema>;
+export type UpdateDatasourceRequest = z.infer<typeof UpdateDatasourceRequestSchema>;
 export type ExecutionPolicy = z.infer<typeof ExecutionPolicySchema>;
 export type AgentExecutionDetailsResponse = z.infer<typeof AgentExecutionDetailsResponseSchema>;
 export type ParseChartText = z.infer<typeof ParseChartTextSchema>;
 export type ParseDataPoint = z.infer<typeof ParseDataPointSchema>;
 export type ParseTickMark = z.infer<typeof ParseTickMarkSchema>;
 export type ParseTable = z.infer<typeof ParseTableSchema>;
-export type ConnectorConfig = z.infer<typeof ConnectorConfigSchema>;
 export type ConnectorSummary = z.infer<typeof ConnectorSummarySchema>;
+export type IntegrationListResponse = z.infer<typeof IntegrationListResponseSchema>;
 export type DocumentElement = z.infer<typeof DocumentElementSchema>;
+export type BatchExecutionItemState = z.infer<typeof BatchExecutionItemStateSchema>;
+export type BatchExecutionResponse = z.infer<typeof BatchExecutionResponseSchema>;
 export type CreateBatchExecutionRequest = z.infer<typeof CreateBatchExecutionRequestSchema>;
+export type SessionTurn = z.infer<typeof SessionTurnSchema>;
+export type ChatMessageResponse = z.infer<typeof ChatMessageResponseSchema>;
+export type RunResponseWithOutputs = z.infer<typeof RunResponseWithOutputsSchema>;
 export type AgentDetailResponse = z.infer<typeof AgentDetailResponseSchema>;
+export type AgentVersionDetailResponse = z.infer<typeof AgentVersionDetailResponseSchema>;
 export type BatchDefinitionResponse = z.infer<typeof BatchDefinitionResponseSchema>;
 export type CreateAgentDefinitionRequest = z.infer<typeof CreateAgentDefinitionRequestSchema>;
 export type CreateBatchDefinitionRequest = z.infer<typeof CreateBatchDefinitionRequestSchema>;
 export type CreateExecutionPolicyRequest = z.infer<typeof CreateExecutionPolicyRequestSchema>;
 export type CreateSessionRequest = z.infer<typeof CreateSessionRequestSchema>;
+export type ExecuteBatchDefinitionRequest = z.infer<typeof ExecuteBatchDefinitionRequestSchema>;
 export type ExecutionPolicyResponse = z.infer<typeof ExecutionPolicyResponseSchema>;
 export type UpdateAgentDefinitionRequest = z.infer<typeof UpdateAgentDefinitionRequestSchema>;
 export type UpdateBatchDefinitionRequest = z.infer<typeof UpdateBatchDefinitionRequestSchema>;
 export type UpdateExecutionPolicyRequest = z.infer<typeof UpdateExecutionPolicyRequestSchema>;
 export type ParseSeries = z.infer<typeof ParseSeriesSchema>;
 export type ParseAxisCalibration = z.infer<typeof ParseAxisCalibrationSchema>;
-export type CreateDatasourceRequest = z.infer<typeof CreateDatasourceRequestSchema>;
-export type UpdateDatasourceRequest = z.infer<typeof UpdateDatasourceRequestSchema>;
 export type DatasourceResponse = z.infer<typeof DatasourceResponseSchema>;
 export type MeibelDocumentResult = z.infer<typeof MeibelDocumentResultSchema>;
+export type BatchExecutionItemsPage = z.infer<typeof BatchExecutionItemsPageSchema>;
+export type GetBatchExecutionsResponse = z.infer<typeof GetBatchExecutionsResponseSchema>;
+export type SessionOutputsResponse = z.infer<typeof SessionOutputsResponseSchema>;
 export type GetBatchDefinitionsResponse = z.infer<typeof GetBatchDefinitionsResponseSchema>;
 export type GetExecutionPoliciesResponse = z.infer<typeof GetExecutionPoliciesResponseSchema>;
 export type ParseChartData = z.infer<typeof ParseChartDataSchema>;

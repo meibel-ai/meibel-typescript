@@ -13,9 +13,12 @@ import {
   ValidationError,
 } from './errors.js';
 import { type UploadFile, createMultipartStream } from './upload.js';
+import { type Shape, toWire, fromWire } from './wire.js';
 
 // ---- Key transformation utilities ----
-// The API uses snake_case but TypeScript types use camelCase.
+// The API uses snake_case but TypeScript types use camelCase. Generated
+// resources pass a schema shape (see wire.ts) so only declared properties are
+// renamed; the blind recursive rename below is a fallback for calls without one.
 
 function snakeToCamel(str: string): string {
   return str.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
@@ -39,6 +42,16 @@ function transformKeys(obj: unknown, transform: (key: string) => string): unknow
   return obj;
 }
 
+export { warnDeprecated } from './deprecation.js';
+
+/** A query parameter value: lists repeat the key, dates are sent as ISO 8601. */
+export type QueryValue = string | number | boolean | Date;
+export type QueryParams = Record<string, QueryValue | readonly QueryValue[] | null | undefined>;
+
+function queryString(value: QueryValue): string {
+  return value instanceof Date ? value.toISOString() : String(value);
+}
+
 export interface HttpClientOptions {
   /** Base URL for API requests */
   baseUrl?: string;
@@ -56,7 +69,7 @@ export interface RequestOptions {
   /** Request headers */
   headers?: Record<string, string>;
   /** Query parameters */
-  params?: Record<string, string | number | boolean | undefined>;
+  params?: QueryParams;
   /** Request body (will be JSON stringified) */
   body?: unknown;
   /** Form data to send as application/x-www-form-urlencoded (mutually exclusive with body) */
@@ -65,6 +78,18 @@ export interface RequestOptions {
   stream?: boolean;
   /** Request timeout in milliseconds */
   timeout?: number;
+  /** Schema shape of the body, for camelCase → snake_case conversion */
+  bodyShape?: Shape;
+  /** Schema shape of the JSON response, for snake_case → camelCase conversion */
+  responseShape?: Shape;
+}
+
+function encodeBody(body: unknown, shape: Shape | undefined): unknown {
+  return shape === undefined ? transformKeys(body, camelToSnake) : toWire(body, shape);
+}
+
+function decodeBody(data: unknown, shape: Shape | undefined): unknown {
+  return shape === undefined ? transformKeys(data, snakeToCamel) : fromWire(data, shape);
 }
 
 export class HttpClient {
@@ -104,7 +129,7 @@ export class HttpClient {
         requestInit.body = new URLSearchParams(options.formData).toString();
         (requestInit.headers as Record<string, string>)['Content-Type'] = 'application/x-www-form-urlencoded';
       } else if (options.body !== undefined) {
-        requestInit.body = JSON.stringify(transformKeys(options.body, camelToSnake));
+        requestInit.body = JSON.stringify(encodeBody(options.body, options.bodyShape));
       }
       const response = await this.fetchFn(url, requestInit);
 
@@ -128,7 +153,7 @@ export class HttpClient {
       const contentType = response.headers.get('content-type');
       if (contentType?.includes('application/json')) {
         const data = await response.json();
-        return transformKeys(data, snakeToCamel) as T;
+        return decodeBody(data, options.responseShape) as T;
       }
 
       // Return plain text for non-JSON responses (e.g., markdown)
@@ -157,7 +182,7 @@ export class HttpClient {
   async upload<T = unknown>(
     path: string,
     files: UploadFile[],
-    options: RequestOptions & { formFields?: Record<string, string> } = {},
+    options: RequestOptions & { formFields?: Record<string, unknown> } = {},
   ): Promise<T> {
     const url = this.buildUrl(path, options.params);
     const { body, contentType } = createMultipartStream(files, options.formFields);
@@ -195,7 +220,7 @@ export class HttpClient {
       const ct = response.headers.get('content-type');
       if (ct?.includes('application/json')) {
         const data = await response.json();
-        return transformKeys(data, snakeToCamel) as T;
+        return decodeBody(data, options.responseShape) as T;
       }
       const text = await response.text();
       if (text) return text as unknown as T;
@@ -215,7 +240,7 @@ export class HttpClient {
 
   private buildUrl(
     path: string,
-    params?: Record<string, string | number | boolean | undefined>
+    params?: QueryParams
   ): string {
     // Ensure base URL ends with / so relative paths append correctly.
     // new URL("/documents", "https://host/v2") would discard /v2,
@@ -226,8 +251,14 @@ export class HttpClient {
 
     if (params) {
       for (const [key, value] of Object.entries(params)) {
-        if (value !== undefined) {
-          url.searchParams.set(key, String(value));
+        if (value === undefined || value === null) continue;
+        if (Array.isArray(value)) {
+          // ?stage=a&stage=b — what FastAPI's List[str] = Query() reads
+          for (const item of value as readonly QueryValue[]) {
+            url.searchParams.append(key, queryString(item));
+          }
+        } else {
+          url.searchParams.set(key, queryString(value as QueryValue));
         }
       }
     }

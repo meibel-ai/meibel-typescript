@@ -6,7 +6,9 @@
 
 import { HttpClient, type HttpClientOptions } from './http.js';
 import { AgentsResource } from './resources/agents.js';
+import { DeploymentsResource } from './resources/deployments.js';
 import { AgentsSessionsResource } from './resources/agents-sessions.js';
+import { VersionsResource } from './resources/versions.js';
 import { ArtifactSchemasResource } from './resources/artifact-schemas.js';
 import { BatchesResource } from './resources/batches.js';
 import { ExecutionsResource } from './resources/executions.js';
@@ -19,6 +21,7 @@ import { IngestResource } from './resources/ingest.js';
 import { TablesResource } from './resources/tables.js';
 import { DocumentsResource } from './resources/documents.js';
 import { ExecutionPoliciesResource } from './resources/execution-policies.js';
+import { IntegrationsResource } from './resources/integrations.js';
 import { MetadataModelCatalogResource } from './resources/metadata-model-catalog.js';
 import { SessionsResource } from './resources/sessions.js';
 
@@ -39,6 +42,7 @@ export class MeibelClient {
   public readonly datasources: DatasourcesResource;
   public readonly documents: DocumentsResource;
   public readonly executionPolicies: ExecutionPoliciesResource;
+  public readonly integrations: IntegrationsResource;
   public readonly metadataModelCatalog: MetadataModelCatalogResource;
   public readonly sessions: SessionsResource;
 
@@ -57,7 +61,7 @@ export class MeibelClient {
       ...options,
       baseUrl,
       headers,
-      _sdkUserAgent: "meibel-typescript/2.0.7",
+      _sdkUserAgent: "meibel-typescript/2.1.0",
     });
 
     this.agents = new AgentsResource(this.http);
@@ -67,6 +71,7 @@ export class MeibelClient {
     this.datasources = new DatasourcesResource(this.http);
     this.documents = new DocumentsResource(this.http);
     this.executionPolicies = new ExecutionPoliciesResource(this.http);
+    this.integrations = new IntegrationsResource(this.http);
     this.metadataModelCatalog = new MetadataModelCatalogResource(this.http);
     this.sessions = new SessionsResource(this.http);
   }

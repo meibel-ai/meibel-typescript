@@ -5,7 +5,9 @@
  */
 
 export { AgentsResource } from './agents.js';
+export { DeploymentsResource } from './deployments.js';
 export { AgentsSessionsResource } from './agents-sessions.js';
+export { VersionsResource } from './versions.js';
 export { ArtifactSchemasResource } from './artifact-schemas.js';
 export { BatchesResource } from './batches.js';
 export { ExecutionsResource } from './executions.js';
@@ -18,5 +20,6 @@ export { IngestResource } from './ingest.js';
 export { TablesResource } from './tables.js';
 export { DocumentsResource } from './documents.js';
 export { ExecutionPoliciesResource } from './execution-policies.js';
+export { IntegrationsResource } from './integrations.js';
 export { MetadataModelCatalogResource } from './metadata-model-catalog.js';
 export { SessionsResource } from './sessions.js';
