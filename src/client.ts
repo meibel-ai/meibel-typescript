@@ -61,7 +61,7 @@ export class MeibelClient {
       ...options,
       baseUrl,
       headers,
-      _sdkUserAgent: "meibel-typescript/2.1.0",
+      _sdkUserAgent: "meibel-typescript/2.1.1",
     });
 
     this.agents = new AgentsResource(this.http);

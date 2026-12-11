@@ -234,7 +234,7 @@ export const BatchDefinitionFiltersSchema = z.object({
 });
 
 /**
- * One attempt of an item (DEL-1878).
+ * One attempt of an item.
  */
 export const BatchItemAttemptTimeSchema = z.object({
   /** 1 for the first attempt */
@@ -362,9 +362,9 @@ export const CreateBatchDefinitionResponseSchema = z.object({
   catalogUrn: z.string(),
   name: z.string(),
   version: z.string(),
-  /** Unified mode: id of the extract agent version ARS created (handles unstructured files); null for other modes. */
+  /** Unified mode: id of the extract agent version Meibel created (handles unstructured files); null for other modes. */
   extractAgentId: z.union([z.string(), z.null()]).optional(),
-  /** Unified mode: id of the transform agent version ARS created (handles structured files); null for other modes. */
+  /** Unified mode: id of the transform agent version Meibel created (handles structured files); null for other modes. */
   transformAgentId: z.union([z.string(), z.null()]).optional(),
   /** Non-blocking warnings about the definition. Any mode: concurrency is above the organization's batch concurrency limit (the batch will run at most that many items at once). Unified mode also: the output datasource is the input datasource, or the target artifact is already a list. */
   warnings: z.union([z.array(z.string()), z.null()]).optional(),
@@ -853,7 +853,7 @@ export const RestoreAgentVersionRequestSchema = z.object({
 });
 
 /**
- * DEL-1903: where a finished run's files landed, each file in exactly one bucket (skipped files are left out). The dashboard's Runs tab rules (unified runs only).
+ * Where a finished run's files landed, each file in exactly one bucket (skipped files are left out). Unified runs only.
  */
 export const RunItemBucketsSchema = z.object({
   /** Succeeded with no error or warning issue (info notes don't count) */
@@ -1863,7 +1863,7 @@ export const SessionListResponseSchema = z.object({
 });
 
 /**
- * A source/citation in the response.  Every field except ``title`` is optional so that completions produced by agent platform versions that do not emit the newer provenance fields (``datasource_id``, ``original_filename``, ``page_number``, ``section_headings``, ``tool_name``, and DEL-1848's ``chunk_id``, ``item_labels``, ``regions``, ``tables``) still validate.
+ * A source or citation in the response. Every field except ``title`` is optional, so citations from older sessions that lack the newer provenance fields (``datasource_id``, ``original_filename``, ``page_number``, ``section_headings``, ``tool_name``, ``chunk_id``, ``item_labels``, ``regions``, ``tables``) still validate.
  */
 export const SourceSchema = z.object({
   title: z.string(),
@@ -1935,7 +1935,7 @@ export const UpdateTagTablesRequestSchema = z.object({
 });
 
 /**
- * Server-wide access controls for one MCP spec entry.  A ``type: mcp`` spec entry expands at load time into one tool per tool discovered from the virtual server, and the catalog lives in the gateway rather than in any policy. Repeating a constraint per tool therefore cannot cover a tool the server adds later, which fails open. ``global`` applies to whatever the server exposes, including tools nobody has seen yet.  Keyed by the spec entry name in ``ExecutionPolicy.mcp_servers``, which is also the prefix on each instance's tool name.  ``tools`` holds per-tool entries keyed by the server's own tool name, unprefixed (``atlassian-search``, not ``atlassian__atlassian-search``), since the section already scopes them to this server. There is no top-level ``tools`` section on the policy: every tool is addressed under whatever provides it, so there is one place to look.  ``global`` composes with a per-tool entry the same way two policies do: ``$and`` on a shared parameter, union across parameters, ``disabled`` sticky. It can only narrow, never relax.  Constraints must be flat: a parameter name mapped to an operator spec. Document-level ``$and``/``$or``/``$not`` span parameters and cannot be expanded per tool without changing meaning on tools that lack one of them, so they are rejected. See ``validate_execution_policy``.
+ * Server-wide access controls for one MCP tool entry on an agent.  A ``type: mcp`` tool entry gives the agent every tool the MCP server exposes, including tools the server adds later. A constraint repeated per tool cannot cover a tool added later. ``global`` applies to whatever the server exposes, including tools nobody has seen yet.  Keyed by the spec entry name in ``ExecutionPolicy.mcp_servers``, which is also the prefix on each instance's tool name.  ``tools`` holds per-tool entries keyed by the server's own tool name, unprefixed (``atlassian-search``, not ``atlassian__atlassian-search``), since the section already scopes them to this server. There is no top-level ``tools`` section on the policy: every tool is addressed under whatever provides it, so there is one place to look.  ``global`` composes with a per-tool entry the same way two policies do: ``$and`` on a shared parameter, union across parameters, ``disabled`` sticky. It can only narrow, never relax.  Constraints must be flat: a parameter name mapped to an operator spec. Document-level ``$and``/``$or``/``$not`` span parameters and cannot be expanded per tool without changing meaning on tools that lack one of them, so they are rejected.
  */
 export const McpServerConfigSchema = z.object({
   /** Constraints applied to every tool this server exposes, as if written on each one individually. */
@@ -2162,34 +2162,34 @@ export const ArtifactSchemaListResponseSchema = z.object({
 });
 
 /**
- * Per-item result from the Temporal workflow.
+ * Per-item result of a batch execution.
  */
 export const BatchItemResultSchema = z.object({
   inputDataElementId: z.string(),
   filename: z.string(),
   status: z.string(),
-  /** DEL-1891: the input data element's path relative to the input datasource's root (e.g. 'folderA/spec.pdf'; an archive member 'folderA/thread.eml/quote.pdf'), set by the worker from DEL-1891 on. `filename` stays the display name. Absent (null) for items from older runs, whose filenames were unique within the run. */
+  /** The input data element's path relative to the input datasource's root (e.g. 'folderA/spec.pdf'; an archive member 'folderA/thread.eml/quote.pdf'). `filename` stays the display name. Null for items from older runs, whose filenames were unique within the run. */
   sourcePath: z.union([z.string(), z.null()]).optional(),
   error: z.union([z.string(), z.null()]).optional(),
-  /** Deprecated, always null since ARS 0.0.111 (DEL-1835): use the code of the item's fatal issue in `issues`. Unified runs only ever had it (DEL-1827, 'process_failed' / 'no_records_extracted' / 'empty_input'); ARS still accepts it from an older worker but no longer returns it. */
+  /** Deprecated and always null: use the code of the item's fatal issue in `issues`. */
   errorReason: z.union([z.string(), z.null()]).optional(),
   outputArtifacts: z.union([z.array(z.union([z.record(z.string(), z.unknown()), z.null()])), z.null()]).optional(),
   attempts: z.union([z.number().int(), z.null()]).optional(),
-  /** Deprecated (unified runs): use `issues`. On unified runs this list is derived from `issues` and will be removed for unified runs once `issues` is complete; 'extract' / 'transform' runs keep it unchanged. Non-fatal findings about the item; a succeeded item can carry them. Each is an object with a 'code' and a 'category' to filter on, plus code-specific keys. On unified runs a 'severity' key is not returned (since ARS 0.0.111; use issues[].severity); warnings of other modes never had one. Category 'input' (unified mode, DEL-1827): 'empty_input' (the input, or a sheet of it, is blank; artifact, filenames) and 'hidden_sub_items_skipped' (hidden or very-hidden sheets of the workbook were skipped because the definition's skip_hidden_sub_items is true; artifact, filename = the workbook, sheets = the skipped sheet names). Category 'output_quality' (unified mode, DEL-1819): 'empty_output' (the run was clean but yielded no records, or every field of every record empty; artifacts, filenames), 'mostly_empty_record' (records with at least 80% of their fields empty; artifact, filename, message, records, fields, mostly_empty_records = 0-based indices (first 20), mostly_empty_record_count) and 'mostly_empty_output' (at least half of the records are mostly empty; artifact, filename, message, records, fields, empty_values, empty_fields, mostly_empty_record_count), and (DEL-1834) 'sub_item_failed' (a sheet failed and the definition's fail_item_on_sub_item_error is false, so the other sheets were kept; artifact, filename, sheet, message, retryable) and 'source_missing_required_values' (rows whose source has no value for a required field were left out because the definition's fail_on_source_missing_required_values is false; structured inputs only; the full list is in a '.skipped.json' file next to the output). Category 'schema_mismatch': 'unrecognized_artifact_key' (keys, declared_empty), 'unrecognized_nested_field' (paths, total), 'missing_required_artifact'. Category 'serialization': 'artifact_serialization_failed'. Category 'grounding': 'bbox_extraction_failed' (artifact). Unknown codes have category 'other'. Warnings stored before 0.0.107 have no category. Empty when there are none. */
+  /** Deprecated (unified runs): use `issues`. On unified runs this list is derived from `issues` and will be removed for unified runs once `issues` is complete; 'extract' / 'transform' runs keep it unchanged. Non-fatal findings about the item; a succeeded item can carry them. Each is an object with a 'code' and a 'category' to filter on, plus code-specific keys. On unified runs a 'severity' key is not returned (use issues[].severity); warnings of other modes never had one. Category 'input' (unified mode): 'empty_input' (the input, or a sheet of it, is blank; artifact, filenames) and 'hidden_sub_items_skipped' (hidden or very-hidden sheets of the workbook were skipped because the definition's skip_hidden_sub_items is true; artifact, filename = the workbook, sheets = the skipped sheet names). Category 'output_quality' (unified mode): 'empty_output' (the run was clean but yielded no records, or every field of every record empty; artifacts, filenames), 'mostly_empty_record' (records with at least 80% of their fields empty; artifact, filename, message, records, fields, mostly_empty_records = 0-based indices (first 20), mostly_empty_record_count) and 'mostly_empty_output' (at least half of the records are mostly empty; artifact, filename, message, records, fields, empty_values, empty_fields, mostly_empty_record_count), and 'sub_item_failed' (a sheet failed and the definition's fail_item_on_sub_item_error is false, so the other sheets were kept; artifact, filename, sheet, message, retryable) and 'source_missing_required_values' (rows whose source has no value for a required field were left out because the definition's fail_on_source_missing_required_values is false; structured inputs only; the full list is in a '.skipped.json' file next to the output). Category 'schema_mismatch': 'unrecognized_artifact_key' (keys, declared_empty), 'unrecognized_nested_field' (paths, total), 'missing_required_artifact'. Category 'serialization': 'artifact_serialization_failed'. Category 'grounding': 'bbox_extraction_failed' (artifact). Unknown codes have category 'other'. Warnings from older runs may have no category. Empty when there are none. */
   warnings: z.union([z.array(z.union([z.record(z.string(), z.unknown()), z.null()])), z.null()]).optional(),
-  /** Unified mode (DEL-1835): every error, warning and info about the item, succeeded or failed, as one typed list. Each issue has a code, a severity ('info' / 'warning' / 'error', fixed per code), a category, whether it was fatal (failed its unit: the item or a sheet), whether it is retryable, the setting that decided fatal (decided_by), where it happened (scope), a self-contained message, a count, the attempt that produced it, and code-specific details. The item's status and error are derived from its issues. Null for 'extract' / 'transform' runs and for items reported by a worker from before DEL-1835. */
+  /** Unified mode: every error, warning and info about the item, succeeded or failed, as one typed list. Each issue has a code, a severity ('info' / 'warning' / 'error', fixed per code), a category, whether it was fatal (failed its unit: the item or a sheet), whether it is retryable, the setting that decided fatal (decided_by), where it happened (scope), a self-contained message, a count, the attempt that produced it, and code-specific details. The item's status and error are derived from its issues. Null for 'extract' / 'transform' runs and for items from older runs that did not record issues. */
   issues: z.union([z.array(BatchItemIssueSchema), z.null()]).optional(),
-  /** Unified mode (DEL-1836): the item's overall time limit in seconds, computed by the worker as attempt_timeout_seconds x units x (1 + retry_limit) plus a margin, where units is 1 for a single file and the number of data sheets for a workbook. A ceiling, not an expected runtime (a UI can show "may take up to N"). Null for 'extract' / 'transform' runs and for items reported by a worker from before DEL-1836. */
+  /** Unified mode: the item's overall time limit in seconds, computed as attempt_timeout_seconds x units x (1 + retry_limit) plus a margin, where units is 1 for a single file and the number of data sheets for a workbook. A ceiling, not an expected runtime (a UI can show "may take up to N"). Null for 'extract' / 'transform' runs and for items from older runs. */
   timeoutSeconds: z.union([z.number().int(), z.null()]).optional(),
-  /** When the batch listed the item (every item, skipped included). ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null for items from before DEL-1878. */
+  /** When the batch listed the item (every item, skipped included). ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null for items from older runs. */
   queuedAt: z.union([z.string(), z.null()]).optional(),
-  /** When the item's first attempt started. ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null if it never ran, or for items from before DEL-1878. */
+  /** When the item's first attempt started. ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null if it never ran, or for items from older runs. */
   startedAt: z.union([z.string(), z.null()]).optional(),
-  /** When the item reached its final state (succeeded, failed, cancelled or skipped). ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null for items from before DEL-1878. */
+  /** When the item reached its final state (succeeded, failed, cancelled or skipped). ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null for items from older runs. */
   finishedAt: z.union([z.string(), z.null()]).optional(),
-  /** When the item entered its current state. A stored item is final, so this is its finished_at when the worker did not report state_changed_at. ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null for items from before DEL-1878. */
+  /** When the item entered its current state. A stored item is final, so this is its `finished_at` when no separate state change was recorded. ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null for items from older runs. */
   stateChangedAt: z.union([z.string(), z.null()]).optional(),
-  /** One entry per attempt: {attempt, started_at, ended_at} (ended_at null while it runs). Timestamps: ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null for items from before DEL-1878. */
+  /** One entry per attempt: {attempt, started_at, ended_at} (ended_at null while it runs). Timestamps: ISO-8601 UTC with microseconds and a trailing Z, e.g. 2026-11-10T13:34:23.815696Z. Null for items from older runs. */
   attemptTimes: z.union([z.array(BatchItemAttemptTimeSchema), z.null()]).optional(),
 });
 
@@ -2295,7 +2295,7 @@ export const UpdateDatasourceRequestSchema = z.object({
 });
 
 /**
- * Session-level access constraints (hardrails) for data and tools.  Controls what data an agent session can access and what tools it can use. Constraints are enforced by the platform at runtime — the agent cannot bypass them.  The authored document has two sections, ``datasources`` and ``mcp_servers``. Every tool is addressed under whatever provides it: datasource tools under their datasource, everything else under its MCP server. There is no top-level ``tools`` section, and one is rejected rather than ignored: a policy written against the pre-0.5.6 shape must fail loudly instead of loading with no tool constraints.  Multiple policies can be composed: stored policies (by ID) and/or an inline policy are structurally merged. Overlapping datasource, server or tool entries are combined with ``$and`` (intersection semantics).  All filter fields use $-prefixed constraint operators. Plain values are automatically normalized to ``{"$eq": value}``.
+ * Session-level access constraints (hardrails) for data and tools.  Controls what data an agent session can access and what tools it can use. Constraints are enforced by the platform at runtime — the agent cannot bypass them.  The authored document has two sections, ``datasources`` and ``mcp_servers``. Every tool is addressed under whatever provides it: datasource tools under their datasource, everything else under its MCP server. There is no top-level ``tools`` section. A policy that has one is rejected rather than ignored, so it cannot load silently without its tool constraints.  Multiple policies can be composed: stored policies (by ID) and/or an inline policy are structurally merged. Overlapping datasource, server or tool entries are combined with ``$and`` (intersection semantics).  All filter fields use $-prefixed constraint operators. Plain values are automatically normalized to ``{"$eq": value}``.
  */
 export const ExecutionPolicySchema = z.object({
   /** Per-datasource access controls, keyed by datasource_id. Each entry can disable the datasource entirely or apply TAG/RAG filters to restrict which data is accessible. */
@@ -2307,8 +2307,7 @@ export const ExecutionPolicySchema = z.object({
 });
 
 /**
- * A session's details: the agent runner's, with where it ran and who started it. Same name as the
-runner's model, so the public schema keeps its name and only gains fields.
+ * A session's details, including where it ran and who started it.
  */
 export const AgentExecutionDetailsResponseSchema = z.object({
   agentId: z.union([z.string(), z.null()]),
@@ -2331,6 +2330,8 @@ export const AgentExecutionDetailsResponseSchema = z.object({
   deploymentId: z.union([z.string(), z.null()]).optional(),
   /** The Meibel user id of whoever started the session; null when not recorded. */
   owner: z.union([z.string(), z.null()]).optional(),
+  /** Where the session started: `new_session`, `builder_test`, `try`, `share` or `api`. Null for sessions started before this was recorded. */
+  source: z.union([z.string(), z.null()]).optional(),
 });
 
 /**
@@ -2447,10 +2448,10 @@ export const BatchExecutionItemStateSchema = z.object({
 });
 
 /**
- * Response shape for a single batch execution. The legacy `batch_spec_json` / `agent_spec_json` / `agent_urn` / `input_datasource_id` fields are kept for client compatibility (DEL-1376 §5.5) — they are reconstructed from the linked BatchDefinition by the router, not stored on the execution row.
+ * Response shape for a single batch execution. The legacy `batch_spec_json` / `agent_spec_json` / `agent_urn` / `input_datasource_id` fields are kept for client compatibility; they are filled from the linked batch definition.
  */
 export const BatchExecutionResponseSchema = z.object({
-  /** Execution ID — also the Temporal workflow ID for direct queries */
+  /** Execution ID. */
   id: z.string(),
   /** FK to the BatchDefinition this execution ran against */
   batchDefinitionId: z.string(),
@@ -2471,35 +2472,35 @@ export const BatchExecutionResponseSchema = z.object({
   totalItems: z.union([z.number().int(), z.null()]).optional(),
   succeeded: z.union([z.number().int(), z.null()]).optional(),
   failed: z.union([z.number().int(), z.null()]).optional(),
-  /** Unified mode: items not processed because the unstructured file had no parsed copy yet (item status 'skipped'). Counted in total_items, not in succeeded or failed. Null when the worker did not report it. */
+  /** Unified mode: items not processed because the unstructured file had no parsed copy yet (item status 'skipped'). Counted in `total_items`, not in succeeded or failed. Null when not recorded. */
   skipped: z.union([z.number().int(), z.null()]).optional(),
-  /** Deprecated: use `issue_counts`. Null on unified runs since ARS 0.0.111 (DEL-1835; ARS still accepts it from an older worker but no longer returns it) and always null for 'extract' / 'transform' runs. Was: succeeded items per warning code (DEL-1819). */
+  /** Deprecated: use `issue_counts`. Null on unified runs, and always null for 'extract' / 'transform' runs. */
   warningCounts: z.union([z.record(z.string(), z.number().int()), z.null()]).optional(),
-  /** Deprecated: use `issue_counts`. Null on unified runs since ARS 0.0.111 (DEL-1835; ARS still accepts it from an older worker but no longer returns it) and always null for 'extract' / 'transform' runs. Was: succeeded items per warning category (DEL-1819). */
+  /** Deprecated: use `issue_counts`. Null on unified runs, and always null for 'extract' / 'transform' runs. */
   warningCategoryCounts: z.union([z.record(z.string(), z.number().int()), z.null()]).optional(),
-  /** Unified mode (DEL-1835): issue totals over every item, succeeded and failed, by_severity, by_category and by_code; each entry has occurrences (issues, summed over their count) and items (items with at least one such issue). The gap between errors and fatal issues is what the definition's settings tolerated. Null for 'extract' / 'transform' runs and runs reported by a worker from before DEL-1835. */
+  /** Unified mode: issue totals over every item, succeeded and failed, by_severity, by_category and by_code; each entry has occurrences (issues, summed over their count) and items (items with at least one such issue). The gap between errors and fatal issues is what the definition's settings tolerated. Null for 'extract' / 'transform' runs and for older runs that did not record issues. */
   issueCounts: z.union([IssueCountsSchema, z.null()]).optional(),
-  /** Unified mode (DEL-1835): sheets that failed across the run, including those tolerated because fail_item_on_sub_item_error is false (their item succeeded). Null for 'extract' / 'transform' runs and runs reported by a worker from before DEL-1835. */
+  /** Unified mode: sheets that failed across the run, including those tolerated because fail_item_on_sub_item_error is false (their item succeeded). Null for 'extract' / 'transform' runs and for older runs that did not record them. */
   failedSubItems: z.union([z.number().int(), z.null()]).optional(),
   startTime: z.coerce.date(),
   endTime: z.union([z.coerce.date(), z.null()]).optional(),
   status: z.string(),
   /** Overall error message */
   error: z.union([z.string(), z.null()]).optional(),
-  /** Per-item results of runs from before DEL-1890 (populated on completion by the status callback). Null when `items_paged` is true: read the items from GET /batch-execution/id/{id}/items instead (each item's `result` has this shape). */
+  /** Per-item results of older runs. Null when `items_paged` is true: read the items from `GET /batch-executions/id/{execution_id}/items` instead (each item's `result` has this shape). */
   items: z.union([z.array(BatchItemResultSchema), z.null()]).optional(),
-  /** DEL-1903: where a finished run's files landed (unified runs whose items are paged, `items_paged`). Null while running, for runs with no issues (extract / transform), and for runs with inline `items` (compute it from those). */
+  /** Where a finished run's files landed (unified runs whose items are paged, `items_paged`). Null while running, for runs with no issues (extract / transform), and for runs with inline `items` (compute it from those). */
   itemBuckets: z.union([RunItemBucketsSchema, z.null()]).optional(),
-  /** DEL-1890: true when the run's items are only available paged, from GET /batch-execution/id/{id}/items (every run started since DEL-1890; up to 25,000 items). `items` is then null. */
+  /** True when the run's items are only available paged, from `GET /batch-executions/id/{execution_id}/items` (up to 25,000 items). `items` is then null. */
   itemsPaged: z.union([z.boolean(), z.null()]).optional(),
-  /** DEL-1750: the number of input files skipped because they matched the definition's filters.exclude; they never became items (not counted in total_items). Set once the input listing has finished (0 when nothing was excluded); null before that, and for runs on the V1 batch engine, which does not record it. */
+  /** The number of input files skipped because they matched the definition's `filters.exclude`; they never became items (not counted in `total_items`). Set once the input listing has finished (0 when nothing was excluded); null before that, and for runs that do not record it. */
   excludedFiles: z.union([z.number().int(), z.null()]).optional(),
-  /** DEL-1750: up to 5 names of the input files skipped because they matched the definition's filters.exclude (they never became items), in listing order. Set (possibly empty) when `excluded_files` is set; null otherwise. */
+  /** Up to 5 names of the input files skipped because they matched the definition's `filters.exclude` (they never became items), in listing order. Set (possibly empty) when `excluded_files` is set; null otherwise. */
   excludedFileExamples: z.union([z.array(z.string()), z.null()]).optional(),
 });
 
 /**
- * Legacy request body for POST /batch-execution/ (pre-DEL-1376 compat shim).
+ * Legacy request body for `POST /batch-executions`, kept for compatibility. Prefer executing a batch definition.
  */
 export const CreateBatchExecutionRequestSchema = z.object({
   batchSpecJson: LegacyBatchSpecJsonSchema,
@@ -2652,7 +2653,7 @@ export const BatchDefinitionResponseSchema = z.object({
   executionPolicy: z.union([ExecutionPolicySchema, z.null()]).optional(),
   executionPolicyIds: z.union([z.array(z.string()), z.null()]).optional(),
   mode: z.union([z.string(), z.null()]).optional(),
-  /** 'extract' and 'transform' modes only: time limit for one attempt at the whole item, in seconds (60-21600). Null = worker default (24 hours). Unified definitions use attempt_timeout_seconds instead; item_timeout_seconds on a unified definition is a 422. */
+  /** 'extract' and 'transform' modes only: time limit for one attempt at the whole item, in seconds (60-21600). Null = the default (24 hours). Unified definitions use attempt_timeout_seconds instead; item_timeout_seconds on a unified definition is a 422. */
   itemTimeoutSeconds: z.union([z.number().int(), z.null()]).optional(),
   /** Unified mode only. Time limit for one attempt of one unit: the whole file for a single-file item, one sheet for a workbook. The same limit applies to items and sheets, and each retry is a new attempt with its own limit. Default 86,400 s (1 day). Replaces item_timeout_seconds on unified definitions. In seconds (60-604800); null = the default. Null for other modes, and for unified definitions using the default. */
   attemptTimeoutSeconds: z.union([z.number().int(), z.null()]).optional(),
@@ -2730,7 +2731,7 @@ export const CreateAgentDefinitionRequestSchema = z.object({
 export const CreateBatchDefinitionRequestSchema = z.object({
   /** Free-form display label (non-unique within tenant) */
   name: z.string(),
-  /** AgentDefinition ID; resolved + pinned at creation time. Required for 'extract'/'transform'; not allowed for 'unified' (ARS creates the agents). */
+  /** Agent version ID; resolved and pinned at creation time. Required for 'extract'/'transform'; not allowed for 'unified' (Meibel creates the agents). */
   agentId: z.union([z.string(), z.null()]).optional(),
   /** Datasource holding the input Data Elements */
   inputDatasourceId: z.string(),
@@ -2745,9 +2746,9 @@ export const CreateBatchDefinitionRequestSchema = z.object({
   executionPolicy: z.union([ExecutionPolicySchema, z.null()]).optional(),
   /** IDs of stored ExecutionPolicies to compose */
   executionPolicyIds: z.union([z.array(z.string()), z.null()]).optional(),
-  /** 'extract': the agent's artifacts are written per item. 'transform': a transform tool writes the output file per item. 'unified': ARS creates an extract agent and a transform agent from `artifact_urn` (+ `guidance_prompt`), and each file goes to one of them by type. */
+  /** 'extract': the agent's artifacts are written per item. 'transform': a transform tool writes the output file per item. 'unified': Meibel creates an extract agent and a transform agent from `artifact_urn` (+ `guidance_prompt`), and each file goes to one of them by type. */
   mode: z.union([z.string(), z.null()]).optional(),
-  /** 'extract' and 'transform' modes only: time limit for one attempt at the whole item, in seconds (60-21600). Null = worker default (24 hours). Unified definitions use attempt_timeout_seconds instead; item_timeout_seconds on a unified definition is a 422. */
+  /** 'extract' and 'transform' modes only: time limit for one attempt at the whole item, in seconds (60-21600). Null = the default (24 hours). Unified definitions use attempt_timeout_seconds instead; item_timeout_seconds on a unified definition is a 422. */
   itemTimeoutSeconds: z.union([z.number().int(), z.null()]).optional(),
   /** Unified mode only. Time limit for one attempt of one unit: the whole file for a single-file item, one sheet for a workbook. The same limit applies to items and sheets, and each retry is a new attempt with its own limit. Default 86,400 s (1 day). Replaces item_timeout_seconds on unified definitions. In seconds (60-604800); null = the default. */
   attemptTimeoutSeconds: z.union([z.number().int(), z.null()]).optional(),
@@ -2882,7 +2883,7 @@ export const UpdateBatchDefinitionRequestSchema = z.object({
   executionPolicyIds: z.union([z.array(z.string()), z.null()]).optional(),
   /** If set, changes the batch mode between 'extract' and 'transform'. A definition can't be switched into or out of 'unified'. */
   mode: z.union([z.string(), z.null()]).optional(),
-  /** 'extract' and 'transform' modes only: time limit for one attempt at the whole item, in seconds (60-21600). Null = worker default (24 hours). Unified definitions use attempt_timeout_seconds instead; item_timeout_seconds on a unified definition is a 422. Cannot be reset to null via update. */
+  /** 'extract' and 'transform' modes only: time limit for one attempt at the whole item, in seconds (60-21600). Null = the default (24 hours). Unified definitions use attempt_timeout_seconds instead; item_timeout_seconds on a unified definition is a 422. Cannot be reset to null via update. */
   itemTimeoutSeconds: z.union([z.number().int(), z.null()]).optional(),
   /** Unified mode only. Time limit for one attempt of one unit: the whole file for a single-file item, one sheet for a workbook. The same limit applies to items and sheets, and each retry is a new attempt with its own limit. Default 86,400 s (1 day). Replaces item_timeout_seconds on unified definitions. In seconds (60-604800); null = the default. Omitted = keep the current value; cannot be reset to null via update. */
   attemptTimeoutSeconds: z.union([z.number().int(), z.null()]).optional(),
