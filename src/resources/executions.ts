@@ -103,12 +103,9 @@ export class ExecutionsResource {
 /**
  * List Batch Execution Items
  *
- * One page of a batch execution's items, running or finished, ordered by data_element_id.
+ * One page of a batch execution's items, running or finished, ordered by `data_element_id`.
  *
- * Each item carries its live state and, once an attempt has settled, `result`: its full result (outputs,
- * error, warnings, issues, attempts, timestamps). This is where a batch's per-item results are read;
- * `GET /batch-executions/id/{execution_id}` no longer returns them for batches run since DEL-1890
- * (`items_paged: true`). Follow `next_after` until it is null.
+ * Each item carries its live state and, once an attempt has settled, `result`: its full result (outputs, error, warnings, issues, attempts, timestamps). This is where a batch's per-item results are read: when the execution's `items_paged` is true, `GET /batch-executions/id/{execution_id}` does not return them. Follow `next_after` until it is null.
  *
  * @param executionId - The execution_id parameter
  * @param after - Return items after this data_element_id (the previous page's next_after)
