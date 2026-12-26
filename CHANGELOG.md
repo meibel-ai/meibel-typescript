@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.2.0
+
+Generated from Meibel API 0.6.38. Adds only: existing code keeps working.
+
+- `client.me.get()` returns the organization and project the API key works in, with their names (`MeResponse`). Every request made with a key works in its project.
+- `client.confidenceScoring.listModules()` lists the confidence scoring modules available (`ConfidenceScoringModule`: `name`, `description`, `unifiedBatchRoute`).
+- Batch definitions and executions carry `confidenceConfigs`: the modules a unified batch definition scores with. Set it on create and update.
+- `datasources.create({ syncSchedule })` sets how often a datasource syncs (`manual`, `hourly`, `daily`, `weekly`, `monthly` or a cron expression); `DatasourceResponse` returns `syncSchedule` and `syncScheduleLabel`.
+- Errors carry the API's message. An error body with FastAPI's `detail` (most of the API's errors) used to give "Request failed with status 404"; the message is now the API's own, such as "Agent … has no deployment 'production'.", and a validation error lists each field as `loc: msg`.
+
 ## 2.1.1
 
 Removes internal references (ticket numbers, internal service names) from doc comments. Also: `AgentExecutionDetailsResponse` gains an optional `source` field (where the session started: `new_session`, `builder_test`, `try`, `share` or `api`). The API already returns it.

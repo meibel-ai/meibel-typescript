@@ -21,5 +21,6 @@ export { TablesResource } from './tables.js';
 export { DocumentsResource } from './documents.js';
 export { ExecutionPoliciesResource } from './execution-policies.js';
 export { IntegrationsResource } from './integrations.js';
+export { MeResource } from './me.js';
 export { MetadataModelCatalogResource } from './metadata-model-catalog.js';
 export { SessionsResource } from './sessions.js';

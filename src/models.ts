@@ -300,7 +300,7 @@ export const CitationRegionSchema = z.object({
 });
 
 /**
- * Connect to a cloud storage bucket.
+ * Retired: a direct bucket connection. Use an integration instead.
  */
 export const CloudStorageConnectorSchema = z.object({
   /** Cloud storage provider */
@@ -321,6 +321,18 @@ export const CloudStorageConnectorSchema = z.object({
 export const CloudStorageConnectorSummarySchema = z.object({
   /** Cloud storage provider */
   provider: z.enum(["s3", "gcs"]),
+});
+
+/**
+ * A confidence scoring module available in this environment.
+ */
+export const ConfidenceScoringModuleSchema = z.object({
+  /** Module name, as used in an agent's or a unified batch definition's `confidence_configs`. */
+  name: z.string(),
+  /** What the module scores. */
+  description: z.union([z.string(), z.null()]).optional(),
+  /** Whether a unified batch definition can enable this module, and which files it then scores: 'extract' = unstructured files (documents), 'transform' = structured files (spreadsheets, CSV, JSON, Parquet). Null = the module is for agents only. */
+  unifiedBatchRoute: z.union([z.enum(["extract", "transform"]), z.null()]).optional(),
 });
 
 export const CreateAgentDeploymentRequestSchema = z.object({
@@ -741,6 +753,20 @@ export const LegacyBatchOutputConfigSchema = z.object({
   datasourceId: z.union([z.string(), z.null()]).optional(),
 });
 
+export const MeOrganizationSchema = z.object({
+  /** The organization's id. */
+  id: z.string(),
+  /** The organization's name. Null when it can't be read. */
+  name: z.union([z.string(), z.null()]).optional(),
+});
+
+export const MeProjectSchema = z.object({
+  /** The project's id. */
+  id: z.string(),
+  /** The project's name. Null when it can't be read. */
+  name: z.union([z.string(), z.null()]).optional(),
+});
+
 /**
  * MessageEntry
  */
@@ -1125,9 +1151,9 @@ export const UpdateBatchDefinitionResponseSchema = z.object({
   id: z.string(),
   catalogUrn: z.string(),
   version: z.string(),
-  /** Unified mode: id of the extract agent version the new definition pins (a new version only when artifact_urn or guidance_prompt changed); null for other modes. */
+  /** Unified mode: id of the extract agent version the new definition pins (a new version only when artifact_urn, guidance_prompt or confidence_configs changed); null for other modes. */
   extractAgentId: z.union([z.string(), z.null()]).optional(),
-  /** Unified mode: id of the transform agent version the new definition pins (a new version only when artifact_urn or guidance_prompt changed); null for other modes. */
+  /** Unified mode: id of the transform agent version the new definition pins (a new version only when artifact_urn, guidance_prompt or confidence_configs changed); null for other modes. */
   transformAgentId: z.union([z.string(), z.null()]).optional(),
   /** Non-blocking warnings about the new definition. Any mode: concurrency is above the organization's batch concurrency limit (the batch will run at most that many items at once). Unified mode also: the output datasource is the input datasource, or the target artifact is already a list. */
   warnings: z.union([z.array(z.string()), z.null()]).optional(),
@@ -1741,12 +1767,13 @@ export const IngestStatusResponseSchema = z.object({
 
 'integration' is the one type for every integration-backed source (databases, SaaS apps, web crawls and so on).
 Which connector it uses comes from the integration itself, so the set of sources is not fixed here.
-'cloud_storage' is the older direct bucket connection and takes no credentials.
+'file_upload' is a datasource whose files are uploaded to Meibel.
+'cloud_storage' is retired and returns 422: connect a bucket through an integration set up in the dashboard.
  */
 export const ConnectorConfigSchema = z.object({
-  /** Connector type — 'integration' → set `integration` (the integration decides the source); 'cloud_storage' → set `cloud_storage` */
-  type: z.enum(["cloud_storage", "integration"]),
-  /** Direct bucket connection without credentials — prefer an integration for private buckets */
+  /** Connector type — 'integration' → set `integration` (the integration decides the source); 'cloud_storage' → retired, returns 422 (use an integration); 'file_upload' → no other fields, files are uploaded to the datasource. On update, this switches the datasource to that type while it has no data elements */
+  type: z.enum(["cloud_storage", "integration", "file_upload"]),
+  /** Retired. Sending it returns 422: connect a bucket through an integration instead */
   cloudStorage: z.union([CloudStorageConnectorSchema, z.null()]).optional(),
   integration: z.union([IntegrationConnectorSchema, z.null()]).optional(),
 });
@@ -1797,6 +1824,16 @@ export const BatchItemIssueSchema = z.object({
 export const LegacyBatchInputConfigSchema = z.object({
   datasourceId: z.string(),
   filters: z.union([LegacyBatchInputFiltersSchema, z.null()]).optional(),
+});
+
+/**
+ * Who the request is made as: the API key's organization and project.
+ */
+export const MeResponseSchema = z.object({
+  /** The organization the API key belongs to. */
+  organization: MeOrganizationSchema,
+  /** The project the API key belongs to, which every request works in. Null for a key with no project. */
+  project: z.union([MeProjectSchema, z.null()]).optional(),
 });
 
 /**
@@ -2222,6 +2259,8 @@ export const CreateDatasourceRequestSchema = z.object({
   metadataConfig: z.union([MetadataConfigRequestSchema, z.null()]).optional(),
   /** Parse priority for this datasource's ingests. Defaults to 'standard' */
   parsePriority: z.union([ParsePrioritySchema, z.null()]).optional(),
+  /** How often to re-sync: 'manual', 'hourly', 'daily', 'weekly', 'monthly', or a 5-field cron expression (minute hour day-of-month month day-of-week, e.g. '0 6 * * 1' for Mondays at 06:00). The daily, weekly and monthly keywords run at the time of this request; use cron to pick the time. Defaults to 'manual' */
+  syncSchedule: z.union([z.string(), z.null()]).optional(),
 });
 
 /**
@@ -2284,7 +2323,7 @@ export const UpdateDatasourceRequestSchema = z.object({
   name: z.union([z.string(), z.null()]).optional(),
   /** Updated description */
   description: z.union([z.string(), z.null()]).optional(),
-  /** Updated connection configuration */
+  /** New connection configuration. Only allowed until the datasource has data elements — after that the request fails with 409. Omit to leave the connection unchanged */
   connector: z.union([ConnectorConfigSchema, z.null()]).optional(),
   /** Metadata extraction config — if changed, re-extraction triggers automatically */
   metadataConfig: z.union([MetadataConfigRequestSchema, z.null()]).optional(),
@@ -2292,6 +2331,8 @@ export const UpdateDatasourceRequestSchema = z.object({
   tables: z.union([z.array(TableDescriptionUpdateSchema), z.null()]).optional(),
   /** Parse priority for this datasource's ingests — 'low' or 'standard' */
   parsePriority: z.union([ParsePrioritySchema, z.null()]).optional(),
+  /** How often to re-sync: 'manual', 'hourly', 'daily', 'weekly', 'monthly', or a 5-field cron expression (minute hour day-of-month month day-of-week, e.g. '0 6 * * 1' for Mondays at 06:00). The daily, weekly and monthly keywords run at the time of this request; use cron to pick the time. Omit to leave the schedule unchanged */
+  syncSchedule: z.union([z.string(), z.null()]).optional(),
 });
 
 /**
@@ -2465,6 +2506,8 @@ export const BatchExecutionResponseSchema = z.object({
   transformAgentUrn: z.union([z.string(), z.null()]).optional(),
   /** max_iterations_per_user_message and/or message_wait_timeout_seconds */
   transformAgentSpecJson: z.union([z.record(z.string(), z.unknown()), z.null()]).optional(),
+  /** Unified mode: the confidence scoring modules this run's items were scored with (its definition version's `confidence_configs`). A module not listed was not run, so its missing scores are expected. Null for other modes, whose agent's own `confidence_configs` (in `agent_spec_json`) decides. */
+  confidenceConfigs: z.union([z.array(z.string()), z.null()]).optional(),
   inputDatasourceId: z.union([z.string(), z.null()]).optional(),
   outputDatasourceId: z.union([z.string(), z.null()]).optional(),
   /** max_iterations_per_user_message and/or message_wait_timeout_seconds */
@@ -2675,6 +2718,8 @@ export const BatchDefinitionResponseSchema = z.object({
   failOnSourceMissingRequiredValues: z.union([z.boolean(), z.null()]).optional(),
   /** Unified mode only. Trigger: a workbook has hidden or very-hidden sheets. When true (default): those sheets are skipped (not transformed, no output file) and the item carries a 'hidden_sub_items_skipped' warning (category 'input', severity 'info') listing them. When false: hidden sheets are transformed like visible ones. Every definition has a value (default true); other modes ignore it. */
   skipHiddenSubItems: z.union([z.boolean(), z.null()]).optional(),
+  /** Unified mode only. Confidence scoring modules run on this definition's items, by module name, like an agent's `confidence_configs`. A unified definition can run 'artifact_extraction_quality' (scores the records extracted from unstructured files) and 'field_extraction_quality' (scores the output of structured files); each module scores only the files it applies to. `[]` = no confidence scoring. The list of confidence scoring modules says which ones an environment has and, in `unified_batch_route`, which files each one scores in a unified batch. The modules this definition runs; null for other modes (their agent's own `confidence_configs` decides). */
+  confidenceConfigs: z.union([z.array(z.string()), z.null()]).optional(),
   createdAt: z.coerce.date(),
   createdBy: z.string(),
   deletedAt: z.union([z.coerce.date(), z.null()]).optional(),
@@ -2766,6 +2811,8 @@ export const CreateBatchDefinitionRequestSchema = z.object({
   failOnSourceMissingRequiredValues: z.union([z.boolean(), z.null()]).optional(),
   /** Unified mode only. Trigger: a workbook has hidden or very-hidden sheets. When true (default): those sheets are skipped (not transformed, no output file) and the item carries a 'hidden_sub_items_skipped' warning (category 'input', severity 'info') listing them. When false: hidden sheets are transformed like visible ones. Omitted = true. */
   skipHiddenSubItems: z.union([z.boolean(), z.null()]).optional(),
+  /** Unified mode only. Confidence scoring modules run on this definition's items, by module name, like an agent's `confidence_configs`. A unified definition can run 'artifact_extraction_quality' (scores the records extracted from unstructured files) and 'field_extraction_quality' (scores the output of structured files); each module scores only the files it applies to. `[]` = no confidence scoring. The list of confidence scoring modules says which ones an environment has and, in `unified_batch_route`, which files each one scores in a unified batch. Omitted = no confidence scoring, as on agents. */
+  confidenceConfigs: z.union([z.array(z.string()), z.null()]).optional(),
   /** @deprecated Removed from the API; ignored and not sent. Scheduled batch definitions were removed. */
   recurrenceCron: z.union([z.string(), z.null()]).optional(),
 });
@@ -2901,6 +2948,8 @@ export const UpdateBatchDefinitionRequestSchema = z.object({
   failOnSourceMissingRequiredValues: z.union([z.boolean(), z.null()]).optional(),
   /** Unified mode only. Trigger: a workbook has hidden or very-hidden sheets. When true (default): those sheets are skipped (not transformed, no output file) and the item carries a 'hidden_sub_items_skipped' warning (category 'input', severity 'info') listing them. When false: hidden sheets are transformed like visible ones. Omitted = keep the current value. */
   skipHiddenSubItems: z.union([z.boolean(), z.null()]).optional(),
+  /** Unified mode only. Confidence scoring modules run on this definition's items, by module name, like an agent's `confidence_configs`. A unified definition can run 'artifact_extraction_quality' (scores the records extracted from unstructured files) and 'field_extraction_quality' (scores the output of structured files); each module scores only the files it applies to. `[]` = no confidence scoring. The list of confidence scoring modules says which ones an environment has and, in `unified_batch_route`, which files each one scores in a unified batch. Omitted = keep the current list; a different list writes a new version of both agents. */
+  confidenceConfigs: z.union([z.array(z.string()), z.null()]).optional(),
   /** @deprecated Removed from the API; ignored and not sent. Scheduled batch definitions were removed. */
   recurrenceCron: z.union([z.string(), z.null()]).optional(),
 });
@@ -2954,6 +3003,10 @@ export const DatasourceResponseSchema = z.object({
   createdAt: z.string(),
   /** ISO 8601 last-update timestamp */
   updatedAt: z.string(),
+  /** The sync schedule: 'manual' or the cron expression it runs on. Send it back as `sync_schedule` to keep it */
+  syncSchedule: z.string().optional(),
+  /** The schedule in plain words: Manual, Hourly, Daily, Weekly, Monthly or Custom */
+  syncScheduleLabel: z.string().optional(),
   /** ISO 8601 timestamp of the most recent ingest run */
   lastSyncAt: z.union([z.string(), z.null()]).optional(),
   /** Status of the most recent ingest run (e.g. 'completed', 'failed') */
@@ -3172,6 +3225,7 @@ export type ChatMessageRequest = z.infer<typeof ChatMessageRequestSchema>;
 export type CitationRegion = z.infer<typeof CitationRegionSchema>;
 export type CloudStorageConnector = z.infer<typeof CloudStorageConnectorSchema>;
 export type CloudStorageConnectorSummary = z.infer<typeof CloudStorageConnectorSummarySchema>;
+export type ConfidenceScoringModule = z.infer<typeof ConfidenceScoringModuleSchema>;
 export type CreateAgentDeploymentRequest = z.infer<typeof CreateAgentDeploymentRequestSchema>;
 export type CreateAgentResponse = z.infer<typeof CreateAgentResponseSchema>;
 export type CreateArtifactSchemaResponse = z.infer<typeof CreateArtifactSchemaResponseSchema>;
@@ -3207,6 +3261,8 @@ export type IssueSeverity = z.infer<typeof IssueSeveritySchema>;
 export type LegacyBatchExecutionParams = z.infer<typeof LegacyBatchExecutionParamsSchema>;
 export type LegacyBatchInputFilters = z.infer<typeof LegacyBatchInputFiltersSchema>;
 export type LegacyBatchOutputConfig = z.infer<typeof LegacyBatchOutputConfigSchema>;
+export type MeOrganization = z.infer<typeof MeOrganizationSchema>;
+export type MeProject = z.infer<typeof MeProjectSchema>;
 export type MessageEntry = z.infer<typeof MessageEntrySchema>;
 export type MetadataField = z.infer<typeof MetadataFieldSchema>;
 export type MoveDocumentsResponse = z.infer<typeof MoveDocumentsResponseSchema>;
@@ -3302,6 +3358,7 @@ export type ConnectorConfig = z.infer<typeof ConnectorConfigSchema>;
 export type IssueCounts = z.infer<typeof IssueCountsSchema>;
 export type BatchItemIssue = z.infer<typeof BatchItemIssueSchema>;
 export type LegacyBatchInputConfig = z.infer<typeof LegacyBatchInputConfigSchema>;
+export type MeResponse = z.infer<typeof MeResponseSchema>;
 export type MetadataConfigRequest = z.infer<typeof MetadataConfigRequestSchema>;
 export type MetadataConfigResponse = z.infer<typeof MetadataConfigResponseSchema>;
 export type MetadataModelCatalogEntry = z.infer<typeof MetadataModelCatalogEntrySchema>;

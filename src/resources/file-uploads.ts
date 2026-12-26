@@ -16,10 +16,12 @@ export class FileUploadsResource {
 /**
  * List Content
  *
+ * Lists the files uploaded to this datasource, one folder level at a time: folders first, then files, each by name. Page through a large folder with `limit` and `continuation_token`. This lists only what was uploaded to Meibel. A datasource that syncs from an integration or bucket returns nothing here even though it has files; list those with `GET /datasources/{datasource_id}/data-elements`.
+ *
  * @param datasourceId - The datasource_id parameter
- * @param prefix - Filter content by path prefix
- * @param continuationToken - Token for pagination
- * @param limit - Maximum items to return
+ * @param prefix - Folder to list, such as `reports/2026`. Omit for the top level
+ * @param continuationToken - The previous page's `continuation_token`, to get the next page
+ * @param limit - Maximum entries (folders and files) per page
  *
  * @returns Successful Response
  *
@@ -50,6 +52,8 @@ export class FileUploadsResource {
 /**
  * Upload Content (async)
  *
+ * Uploads files to a file-upload datasource and returns right away; follow `sse_url` for progress. Only file-upload datasources accept uploads. A datasource that syncs from an integration or crawls a website returns 409, and nothing is written.
+ *
  * @param datasourceId - The datasource_id parameter
  * @param body - Request body
  *
@@ -66,6 +70,8 @@ export class FileUploadsResource {
 
 /**
  * Upload Content (sync)
+ *
+ * Uploads files to a file-upload datasource and waits until they are stored. Only file-upload datasources accept uploads. A datasource that syncs from an integration or crawls a website returns 409, and nothing is written.
  *
  * @param datasourceId - The datasource_id parameter
  * @param triggerIngest - Start ingestion after upload completes. Returns ingest_url to poll for status.
