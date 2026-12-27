@@ -22,6 +22,7 @@ import { TablesResource } from './resources/tables.js';
 import { DocumentsResource } from './resources/documents.js';
 import { ExecutionPoliciesResource } from './resources/execution-policies.js';
 import { IntegrationsResource } from './resources/integrations.js';
+import { MeResource } from './resources/me.js';
 import { MetadataModelCatalogResource } from './resources/metadata-model-catalog.js';
 import { SessionsResource } from './resources/sessions.js';
 
@@ -43,6 +44,7 @@ export class MeibelClient {
   public readonly documents: DocumentsResource;
   public readonly executionPolicies: ExecutionPoliciesResource;
   public readonly integrations: IntegrationsResource;
+  public readonly me: MeResource;
   public readonly metadataModelCatalog: MetadataModelCatalogResource;
   public readonly sessions: SessionsResource;
 
@@ -61,7 +63,7 @@ export class MeibelClient {
       ...options,
       baseUrl,
       headers,
-      _sdkUserAgent: "meibel-typescript/2.1.1",
+      _sdkUserAgent: "meibel-typescript/2.2.0",
     });
 
     this.agents = new AgentsResource(this.http);
@@ -72,6 +74,7 @@ export class MeibelClient {
     this.documents = new DocumentsResource(this.http);
     this.executionPolicies = new ExecutionPoliciesResource(this.http);
     this.integrations = new IntegrationsResource(this.http);
+    this.me = new MeResource(this.http);
     this.metadataModelCatalog = new MetadataModelCatalogResource(this.http);
     this.sessions = new SessionsResource(this.http);
   }

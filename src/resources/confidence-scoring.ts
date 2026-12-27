@@ -11,6 +11,24 @@ export class ConfidenceScoringResource {
   constructor(private readonly http: HttpClient) {}
 
 /**
+ * List confidence scoring modules
+ *
+ * List the confidence scoring modules available in this environment. Enable them by name in an agent's `confidence_configs`, or, for modules with a `unified_batch_route`, in a unified batch definition's `confidence_configs`.
+ *
+ * @returns Successful Response
+ *
+ * @throws {ApiError} If the request fails
+ */
+  async listModules(): Promise<models.ConfidenceScoringModule[]> {
+    const response = await this.http.request<models.ConfidenceScoringModule[]>("/confidence-scoring/modules", {
+      method: "GET",
+      responseShape: ['a', "ConfidenceScoringModule"],
+    });
+
+    return response;
+  }
+
+/**
  * Get a scoring job
  *
  * Retrieve a single confidence scoring job by its ID, including its current status and score if completed.

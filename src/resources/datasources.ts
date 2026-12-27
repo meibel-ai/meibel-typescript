@@ -63,7 +63,7 @@ export class DatasourcesResource {
  *
  * @throws {ApiError} If the request fails
  */
-  async create(options: { name: string; description?: string; connector?: models.ConnectorConfig | null; metadataConfig?: Record<string, unknown> | z.ZodType; parsePriority?: models.ParsePriority | null }): Promise<models.DatasourceResponse> {
+  async create(options: { name: string; description?: string; connector?: models.ConnectorConfig | null; metadataConfig?: Record<string, unknown> | z.ZodType; parsePriority?: models.ParsePriority | null; syncSchedule?: string | null }): Promise<models.DatasourceResponse> {
     const _metadataConfig = options.metadataConfig instanceof z.ZodType
       ? metadataSchemaFromZod(options.metadataConfig)
       : options.metadataConfig;
@@ -73,12 +73,13 @@ export class DatasourcesResource {
       connector: options.connector,
       metadata_config: _metadataConfig,
       parse_priority: options.parsePriority,
+      sync_schedule: options.syncSchedule,
     };
 
     const response = await this.http.request<models.DatasourceResponse>("/datasources", {
       method: "POST",
       body,
-      bodyShape: ['o', [["name", "name", 0], ["description", "description", 0], ["connector", "connector", "ConnectorConfig"], ["metadata_config", "metadata_config", 0], ["parse_priority", "parse_priority", 0]]],
+      bodyShape: ['o', [["name", "name", 0], ["description", "description", 0], ["connector", "connector", "ConnectorConfig"], ["metadata_config", "metadata_config", 0], ["parse_priority", "parse_priority", 0], ["sync_schedule", "sync_schedule", 0]]],
       responseShape: "DatasourceResponse",
     });
 

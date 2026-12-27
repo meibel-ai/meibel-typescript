@@ -278,14 +278,7 @@ export class HttpClient {
       // Ignore JSON parsing errors
     }
 
-    const bodyMessage = body['message'];
-    const bodyError = body['error'];
-    const message =
-      typeof bodyMessage === 'string'
-        ? bodyMessage
-        : typeof bodyError === 'string'
-          ? bodyError
-          : `Request failed with status ${response.status}`;
+    const message = errorMessage(body) || `Request failed with status ${response.status}`;
 
     switch (response.status) {
       case 401:
@@ -307,4 +300,23 @@ export class HttpClient {
         throw new ApiError(message, response.status, body);
     }
   }
+}
+
+/** The message from an error body: `message`, `error`, or FastAPI's `detail` (a string or a list of validation errors). */
+function errorMessage(body: Record<string, unknown>): string {
+  if (typeof body['message'] === 'string') return body['message'];
+  if (typeof body['error'] === 'string') return body['error'];
+  const detail = body['detail'];
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => {
+        if (item === null || typeof item !== 'object') return String(item);
+        const { loc, msg } = item as { loc?: unknown[]; msg?: string };
+        const where = Array.isArray(loc) ? loc.map(String).join('.') : '';
+        return where ? `${where}: ${msg ?? ''}` : (msg ?? '');
+      })
+      .join('; ');
+  }
+  return detail == null ? '' : JSON.stringify(detail);
 }
